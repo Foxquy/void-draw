@@ -23,10 +23,10 @@ public class PaintedVoid implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        PayloadTypeRegistry.playS2C().register(Payloads.OpenPainter.ID, Payloads.OpenPainter.CODEC);
-        PayloadTypeRegistry.playS2C().register(Payloads.SyncPaint.ID, Payloads.SyncPaint.CODEC);
-        PayloadTypeRegistry.playC2S().register(Payloads.SubmitPaint.ID, Payloads.SubmitPaint.CODEC);
-        PayloadTypeRegistry.playC2S().register(Payloads.CancelPaint.ID, Payloads.CancelPaint.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.OpenPainter.ID, Payloads.OpenPainter.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Payloads.SyncPaint.ID, Payloads.SyncPaint.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Payloads.SubmitPaint.ID, Payloads.SubmitPaint.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Payloads.CancelPaint.ID, Payloads.CancelPaint.CODEC);
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> paintServer = new PaintServer(server));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> paintServer = null);

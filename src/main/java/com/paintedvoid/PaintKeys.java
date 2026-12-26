@@ -158,7 +158,7 @@ public final class PaintKeys {
         }
         if (isItemKey(key)) {
             Identifier itemId = Identifier.fromNamespaceAndPath(key.getNamespace(), key.getPath().substring(5));
-            return BuiltInRegistries.ITEM.getValue(itemId).getName();
+            return net.minecraft.network.chat.Component.translatable(BuiltInRegistries.ITEM.getValue(itemId).getDescriptionId());
         }
         return BuiltInRegistries.BLOCK.getValue(key).getName();
     }

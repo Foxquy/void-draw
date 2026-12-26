@@ -163,8 +163,8 @@ public final class PaintServer {
             if (!owner.equals(id) && !fromPickup) {
                 ServerPlayer other = server.getPlayerList().getPlayer(owner);
                 String who = other != null ? other.getName().getString() : "someone";
-                player.displayClientMessage(Component.literal(who + " is painting ").append(PaintKeys.displayName(key))
-                        .append(" right now!").withStyle(ChatFormatting.GRAY), true);
+                player.sendOverlayMessage(Component.literal(who + " is painting ").append(PaintKeys.displayName(key))
+                        .append(" right now!").withStyle(ChatFormatting.GRAY));
             }
             return;
         }
