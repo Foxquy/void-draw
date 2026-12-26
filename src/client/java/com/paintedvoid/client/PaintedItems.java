@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 
 public final class PaintedItems {
@@ -21,7 +21,7 @@ public final class PaintedItems {
         CACHE.clear();
     }
 
-    public static TextureAtlasSprite sprite(ResourceLocation key) {
+    public static TextureAtlasSprite sprite(Identifier key) {
         TextureAtlasSprite s = Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(PaintKeys.spriteId(key));
         return s.contents().name().equals(PaintKeys.spriteId(key)) ? s : null;
     }
@@ -30,7 +30,7 @@ public final class PaintedItems {
     public static synchronized List<BakedQuad> quadsFor(Item item, List<BakedQuad> original) {
         if (!PaintFlag.painted(item)) return null;
         return CACHE.computeIfAbsent(original, k -> new IdentityHashMap<>()).computeIfAbsent(item, i -> {
-            ResourceLocation key = PaintKeys.of(i);
+            Identifier key = PaintKeys.of(i);
             TextureAtlasSprite s = key == null ? null : sprite(key);
             if (s == null) return original;
             int[] px = ClientPaints.get(key);

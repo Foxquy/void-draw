@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.equipment.EquipmentAsset;
 import org.jetbrains.annotations.Nullable;
@@ -27,28 +27,28 @@ public class EquipmentRendererMixin {
     /** Set at the start of each render call (render thread only): is this painted body armour? */
     private boolean paintedvoid$painted;
 
-        private static final String RENDER = "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/resources/ResourceLocation;)V";
-    private static ResourceLocation paintedvoid$key(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
+        private static final String RENDER = "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/resources/Identifier;)V";
+    private static Identifier paintedvoid$key(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
         if (type != EquipmentClientInfo.LayerType.HUMANOID && type != EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS) return null;
         return PaintKeys.armor(asset);
     }
 
     @Inject(method = RENDER, at = @At("HEAD"), cancellable = true)
     private void paintedvoid$hide(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model model, ItemStack stack,
-                                  PoseStack matrices, MultiBufferSource consumers, int light, @Nullable ResourceLocation texture,
+                                  PoseStack matrices, MultiBufferSource consumers, int light, @Nullable Identifier texture,
                                   CallbackInfo ci) {
-        ResourceLocation key = paintedvoid$key(type, asset);
+        Identifier key = paintedvoid$key(type, asset);
         paintedvoid$painted = key != null;
         if (key != null && ClientPaints.get(key) == null) ci.cancel();
     }
 
     @Redirect(method = RENDER, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/RenderType;armorCutoutNoCull(Lnet/minecraft/resources/ResourceLocation;)Lnet/minecraft/client/renderer/RenderType;"))
-    private RenderType paintedvoid$texture(ResourceLocation tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model model,
+            target = "Lnet/minecraft/client/renderer/RenderType;armorCutoutNoCull(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/RenderType;"))
+    private RenderType paintedvoid$texture(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model model,
                                             ItemStack stack, PoseStack matrices, MultiBufferSource consumers, int light,
-                                            @Nullable ResourceLocation texture) {
-        ResourceLocation key = paintedvoid$key(type, asset);
-        ResourceLocation painted = key == null ? null : ShapeTextures.armor(key, type == EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS);
+                                            @Nullable Identifier texture) {
+        Identifier key = paintedvoid$key(type, asset);
+        Identifier painted = key == null ? null : ShapeTextures.armor(key, type == EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS);
         return RenderType.armorCutoutNoCull(painted == null ? tex : painted);
     }
 

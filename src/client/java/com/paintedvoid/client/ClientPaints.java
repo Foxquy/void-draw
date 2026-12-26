@@ -10,26 +10,26 @@ import net.minecraft.client.renderer.texture.MipmapGenerator;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 
 /** Client copy of every painting, plus the bits that push them onto the GPU. */
 public final class ClientPaints {
-    private static final Map<ResourceLocation, int[]> PAINTS = new ConcurrentHashMap<>();
-    private static final Map<ResourceLocation, String> PAINTERS = new ConcurrentHashMap<>();
-    private static Map<ResourceLocation, List<Object>> owners; // key -> blocks/items using it
+    private static final Map<Identifier, int[]> PAINTS = new ConcurrentHashMap<>();
+    private static final Map<Identifier, String> PAINTERS = new ConcurrentHashMap<>();
+    private static Map<Identifier, List<Object>> owners; // key -> blocks/items using it
     private static volatile boolean chunksDirty;
     public static volatile int atlasMipLevel = 4;
 
     private ClientPaints() {}
 
-    private static Map<ResourceLocation, List<Object>> owners() {
+    private static Map<Identifier, List<Object>> owners() {
         if (owners == null) {
-            Map<ResourceLocation, List<Object>> m = new HashMap<>();
+            Map<Identifier, List<Object>> m = new HashMap<>();
             for (Block b : BuiltInRegistries.BLOCK) m.computeIfAbsent(PaintKeys.of(b), k -> new ArrayList<>()).add(b);
             for (Item i : BuiltInRegistries.ITEM) {
-                ResourceLocation k = PaintKeys.of(i);
+                Identifier k = PaintKeys.of(i);
                 if (k != null) m.computeIfAbsent(k, x -> new ArrayList<>()).add(i);
             }
             owners = m;
@@ -37,12 +37,12 @@ public final class ClientPaints {
         return owners;
     }
 
-    public static int[] get(ResourceLocation key) { return PAINTS.get(key); }
-    public static String painter(ResourceLocation key) { return PAINTERS.get(key); }
+    public static int[] get(Identifier key) { return PAINTS.get(key); }
+    public static String painter(Identifier key) { return PAINTERS.get(key); }
     public static int count() { return PAINTS.size(); }
 
     /** Called on the render thread when the server tells us about a painting. */
-    public static void accept(ResourceLocation key, int[] pixels, String painter) {
+    public static void accept(Identifier key, int[] pixels, String painter) {
         if (pixels.length != PaintKeys.pixels(key)) return;
         PAINTS.put(key, pixels);
         if (!painter.isEmpty()) PAINTERS.put(key, painter);
@@ -78,7 +78,7 @@ public final class ClientPaints {
     /** Painted water and lava slowly slide along, a pixel at a time, looping every 16 pixels. */
     private static void animateLiquids(Minecraft client) {
         if (client.level == null || client.isPaused()) return;
-        for (ResourceLocation key : PAINTS.keySet()) {
+        for (Identifier key : PAINTS.keySet()) {
             if (!PaintKeys.isLiquid(key)) continue;
             int speed = key.getPath().contains("lava") ? LAVA_SPEED : WATER_SPEED;
             if (ticks % speed != 0) continue;
@@ -88,12 +88,12 @@ public final class ClientPaints {
     }
 
     /** Fill a freshly created atlas image for this key (used when the atlas is (re)built). */
-    public static void fillImage(ResourceLocation key, NativeImage img) {
+    public static void fillImage(Identifier key, NativeImage img) {
         fillImage(key, img, 0);
     }
 
     /** Same, with the picture moved down by {@code shift} pixels (wrapping round), for liquids. */
-    private static void fillImage(ResourceLocation key, NativeImage img, int shift) {
+    private static void fillImage(Identifier key, NativeImage img, int shift) {
         int[] px = PAINTS.get(key);
         int w = PaintKeys.imageWidth(key), h = PaintKeys.imageHeight(key);
         int[] image = px == null ? null : PaintKeys.toImage(key, px);
@@ -105,11 +105,11 @@ public final class ClientPaints {
     }
 
     /** Write new pixels straight into the block atlas on the GPU. */
-    private static void upload(ResourceLocation key, int[] pixels) {
+    private static void upload(Identifier key, int[] pixels) {
         upload(key, 0);
     }
 
-    private static void upload(ResourceLocation key, int shift) {
+    private static void upload(Identifier key, int shift) {
         Minecraft mc = Minecraft.getInstance();
         TextureAtlas atlas = (TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
         TextureAtlasSprite sprite = atlas.getSprite(PaintKeys.spriteId(key));

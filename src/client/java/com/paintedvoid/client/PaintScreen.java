@@ -20,7 +20,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
@@ -54,7 +54,7 @@ public class PaintScreen extends Screen {
 
     private enum Tool { BRUSH, ERASER, FILL, PICKER }
 
-    private final ResourceLocation key;
+    private final Identifier key;
     private final int faces;
     /** Armour / shields: painted straight onto their 3D shape instead of a flat canvas. */
     private final ShapeModel shape;
@@ -91,7 +91,7 @@ public class PaintScreen extends Screen {
     private EditBox hexField;
     private boolean updatingHex;
 
-    public PaintScreen(ResourceLocation key) {
+    public PaintScreen(Identifier key) {
         super(Component.literal("Paint"));
         this.key = key;
         this.faces = PaintKeys.faces(key);
@@ -115,12 +115,12 @@ public class PaintScreen extends Screen {
                 out[offset + y * N + x] = img.getPixel(x * w / N, y * h / N);
     }
 
-    private static int[] loadReference(ResourceLocation key, int faces) {
+    private static int[] loadReference(Identifier key, int faces) {
         try {
             var mc = Minecraft.getInstance();
             int[] out = new int[faces * P];
             if (PaintKeys.isItemKey(key)) {
-                ResourceLocation tex = ResourceLocation.fromNamespaceAndPath(key.getNamespace(), key.getPath());
+                Identifier tex = Identifier.fromNamespaceAndPath(key.getNamespace(), key.getPath());
                 TextureAtlasSprite s = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(tex);
                 if (!s.contents().name().equals(tex)) return null;
                 copySprite(s, out, 0);
@@ -148,23 +148,23 @@ public class PaintScreen extends Screen {
     }
 
     /** The normal armour / shield texture, in the same 64x64 layout as the painting (for tracing). */
-    private static int[] loadShapeReference(ResourceLocation key) {
+    private static int[] loadShapeReference(Identifier key) {
         int[] out = new int[PaintKeys.MAX_PIXELS];
         boolean any;
         if (PaintKeys.isArmorKey(key)) {
             String asset = key.getPath().substring("armor/".length());
-            any = readInto(out, ResourceLocation.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid/" + asset + ".png"), 0, 32)
-                    | readInto(out, ResourceLocation.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid_leggings/" + asset + ".png"), 32, 32);
+            any = readInto(out, Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid/" + asset + ".png"), 0, 32)
+                    | readInto(out, Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid_leggings/" + asset + ".png"), 32, 32);
         } else if (PaintKeys.isBedKey(key)) {
             var bed = (net.minecraft.world.level.block.BedBlock) net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(key);
-            any = readInto(out, ResourceLocation.withDefaultNamespace("textures/entity/bed/" + bed.getColor().getSerializedName() + ".png"), 0, 64);
+            any = readInto(out, Identifier.withDefaultNamespace("textures/entity/bed/" + bed.getColor().getSerializedName() + ".png"), 0, 64);
         } else {
-            any = readInto(out, ResourceLocation.withDefaultNamespace("textures/entity/shield_base_nopattern.png"), 0, 64);
+            any = readInto(out, Identifier.withDefaultNamespace("textures/entity/shield_base_nopattern.png"), 0, 64);
         }
         return any ? out : null;
     }
 
-    private static boolean readInto(int[] out, ResourceLocation tex, int v0, int h) {
+    private static boolean readInto(int[] out, Identifier tex, int v0, int h) {
         try (var in = Minecraft.getInstance().getResourceManager().getResourceOrThrow(tex).open();
              NativeImage img = NativeImage.read(in)) {
             for (int y = 0; y < h; y++)
@@ -1157,7 +1157,7 @@ public class PaintScreen extends Screen {
         done();
     }
 
-    public ResourceLocation testKey() { return key; }
+    public Identifier testKey() { return key; }
 
     public boolean isShape() { return shape != null; }
 

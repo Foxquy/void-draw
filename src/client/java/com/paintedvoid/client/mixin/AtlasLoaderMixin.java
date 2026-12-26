@@ -16,7 +16,7 @@ import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.atlas.SpriteResourceLoader;
 import net.minecraft.client.renderer.texture.atlas.SpriteSourceList;
 import net.minecraft.client.resources.metadata.animation.FrameSize;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceMetadata;
 
@@ -26,7 +26,7 @@ public class AtlasLoaderMixin {
     @Unique private boolean paintedvoid$blocks;
 
     @Inject(method = "load", at = @At("RETURN"))
-    private static void paintedvoid$tag(ResourceManager rm, ResourceLocation id, CallbackInfoReturnable<SpriteSourceList> cir) {
+    private static void paintedvoid$tag(ResourceManager rm, Identifier id, CallbackInfoReturnable<SpriteSourceList> cir) {
         if (id.getNamespace().equals("minecraft") && id.getPath().equals("blocks")) {
             ((AtlasLoaderMixin) (Object) cir.getReturnValue()).paintedvoid$blocks = true;
         }
@@ -36,9 +36,9 @@ public class AtlasLoaderMixin {
     private void paintedvoid$addPaintSprites(ResourceManager rm, CallbackInfoReturnable<List<Function<SpriteResourceLoader, SpriteContents>>> cir) {
         if (!paintedvoid$blocks) return;
         List<Function<SpriteResourceLoader, SpriteContents>> list = new ArrayList<>(cir.getReturnValue());
-        for (ResourceLocation key : PaintKeys.allKeys()) {
+        for (Identifier key : PaintKeys.allKeys()) {
             if (PaintKeys.isShapeKey(key)) continue; // drawn with their own texture (see ShapeTextures)
-            ResourceLocation spriteId = PaintKeys.spriteId(key);
+            Identifier spriteId = PaintKeys.spriteId(key);
             list.add(opener -> {
                 int w = PaintKeys.imageWidth(key), h = PaintKeys.imageHeight(key);
                 NativeImage img = new NativeImage(w, h, true);

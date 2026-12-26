@@ -2,7 +2,7 @@ package com.paintedvoid;
 
 import java.util.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -19,7 +19,7 @@ public final class PaintKeys {
 
     private PaintKeys() {}
 
-    public static ResourceLocation of(Block block) {
+    public static Identifier of(Block block) {
         Item item = block.asItem();
         if (item instanceof BlockItem bi && bi.getBlock() != block && item != Items.AIR) {
             block = bi.getBlock();
@@ -28,17 +28,17 @@ public final class PaintKeys {
     }
 
     /** @return the key, or null for air */
-    public static ResourceLocation of(Item item) {
+    public static Identifier of(Item item) {
         if (item == Items.AIR) return null;
         if (item instanceof BlockItem bi) return of(bi.getBlock());
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-        return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "item/" + id.getPath());
+        Identifier id = BuiltInRegistries.ITEM.getKey(item);
+        return Identifier.fromNamespaceAndPath(id.getNamespace(), "item/" + id.getPath());
     }
 
     /** Face order matches Direction: down, up, north, south, west, east. */
     public static final String[] FACE_NAMES = {"Bottom", "Top", "North", "South", "West", "East"};
 
-    public static final ResourceLocation SHIELD = ResourceLocation.fromNamespaceAndPath("minecraft", "item/shield");
+    public static final Identifier SHIELD = Identifier.fromNamespaceAndPath("minecraft", "item/shield");
 
     /** Biggest painting there is (a 64x64 shape texture); used to cap network messages. */
     public static final int MAX_PIXELS = 64 * 64;
@@ -47,26 +47,26 @@ public final class PaintKeys {
      * Things that aren't a plain cube or flat item (worn armour, the shield) are painted in 3D, straight
      * onto their real shape. Their painting is a whole 64x64 texture laid out the way the game's model uses it.
      */
-    public static boolean isShapeKey(ResourceLocation key) {
+    public static boolean isShapeKey(Identifier key) {
         return isArmorKey(key) || SHIELD.equals(key) || isBedKey(key);
     }
 
     /** Beds are painted on their real shape (mattress, pillow end and legs), not as a cube. */
-    public static boolean isBedKey(ResourceLocation key) {
+    public static boolean isBedKey(Identifier key) {
         return !isItemKey(key) && !isArmorKey(key) && BuiltInRegistries.BLOCK.getValue(key) instanceof net.minecraft.world.level.block.BedBlock;
     }
 
     /** How a kind of armour looks when worn, e.g. "minecraft:armor/iron" for all iron armour pieces. */
-    public static ResourceLocation armor(net.minecraft.resources.ResourceKey<net.minecraft.world.item.equipment.EquipmentAsset> asset) {
-        return ResourceLocation.fromNamespaceAndPath(asset.location().getNamespace(), "armor/" + asset.location().getPath());
+    public static Identifier armor(net.minecraft.resources.ResourceKey<net.minecraft.world.item.equipment.EquipmentAsset> asset) {
+        return Identifier.fromNamespaceAndPath(asset.identifier().getNamespace(), "armor/" + asset.identifier().getPath());
     }
 
-    public static boolean isArmorKey(ResourceLocation key) {
+    public static boolean isArmorKey(Identifier key) {
         return key.getPath().startsWith("armor/");
     }
 
     /** The worn-armour key for an item, if it's a helmet, chestplate, leggings or boots. */
-    public static ResourceLocation armorOf(net.minecraft.world.item.ItemStack stack) {
+    public static Identifier armorOf(net.minecraft.world.item.ItemStack stack) {
         var eq = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
         if (eq == null || eq.assetId().isEmpty() || !eq.slot().isArmor()) return null;
         if (eq.slot().getType() != net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR) return null;
@@ -75,7 +75,7 @@ public final class PaintKeys {
     }
 
     /** Blocks get one painting per face; items and fluids get a single painting. */
-    public static int faces(ResourceLocation key) {
+    public static int faces(Identifier key) {
         if (isShapeKey(key)) return 1;
         if (isItemKey(key)) return 1;
         if (isLiquid(key)) return 1;
@@ -83,24 +83,24 @@ public final class PaintKeys {
     }
 
     /** Water, lava and any modded liquid block. */
-    public static boolean isLiquid(ResourceLocation key) {
+    public static boolean isLiquid(Identifier key) {
         return !isItemKey(key) && BuiltInRegistries.BLOCK.getValue(key) instanceof net.minecraft.world.level.block.LiquidBlock;
     }
 
-    public static int pixels(ResourceLocation key) {
+    public static int pixels(Identifier key) {
         if (isShapeKey(key)) return MAX_PIXELS;
         return faces(key) * PIXELS;
     }
 
     /** Six faces are stored as a 3x2 grid of 16x16 tiles (in the atlas and in saved PNGs). */
-    public static int imageWidth(ResourceLocation key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 3; }
-    public static int imageHeight(ResourceLocation key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 2; }
+    public static int imageWidth(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 3; }
+    public static int imageHeight(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 2; }
 
     public static int tileX(int face) { return (face % 3) * SIZE; }
     public static int tileY(int face) { return (face / 3) * SIZE; }
 
     /** Face-major pixel array (face * 256 + y * 16 + x) -> row-major image of imageWidth x imageHeight. */
-    public static int[] toImage(ResourceLocation key, int[] px) {
+    public static int[] toImage(Identifier key, int[] px) {
         if (isShapeKey(key)) return px.clone();
         int w = imageWidth(key), h = imageHeight(key);
         int[] img = new int[w * h];
@@ -111,7 +111,7 @@ public final class PaintKeys {
         return img;
     }
 
-    public static int[] fromImage(ResourceLocation key, int[] img) {
+    public static int[] fromImage(Identifier key, int[] img) {
         if (isShapeKey(key)) return img.clone();
         int w = imageWidth(key);
         int[] px = new int[pixels(key)];
@@ -122,34 +122,34 @@ public final class PaintKeys {
         return px;
     }
 
-    public static boolean isItemKey(ResourceLocation key) {
+    public static boolean isItemKey(Identifier key) {
         return key.getPath().startsWith("item/");
     }
 
     /** Sprite id inside the block atlas that holds the painting for this key. */
-    public static ResourceLocation spriteId(ResourceLocation key) {
-        return ResourceLocation.fromNamespaceAndPath(PaintedVoid.MOD_ID, "paint/" + key.getNamespace() + "/" + key.getPath());
+    public static Identifier spriteId(Identifier key) {
+        return Identifier.fromNamespaceAndPath(PaintedVoid.MOD_ID, "paint/" + key.getNamespace() + "/" + key.getPath());
     }
 
     /** All keys that can ever be painted, in a stable order. */
-    public static Set<ResourceLocation> allKeys() {
-        Set<ResourceLocation> keys = new LinkedHashSet<>();
+    public static Set<Identifier> allKeys() {
+        Set<Identifier> keys = new LinkedHashSet<>();
         for (Block b : BuiltInRegistries.BLOCK) {
             if (!b.defaultBlockState().isAir()) keys.add(of(b));
         }
         for (Item i : BuiltInRegistries.ITEM) {
-            ResourceLocation k = of(i);
+            Identifier k = of(i);
             if (k != null) keys.add(k);
         }
         for (Item i : BuiltInRegistries.ITEM) {
-            ResourceLocation k = armorOf(i.getDefaultInstance());
+            Identifier k = armorOf(i.getDefaultInstance());
             if (k != null) keys.add(k);
         }
         return keys;
     }
 
     /** Human readable name for the paint screen. */
-    public static net.minecraft.network.chat.Component displayName(ResourceLocation key) {
+    public static net.minecraft.network.chat.Component displayName(Identifier key) {
         if (isArmorKey(key)) {
             StringBuilder b = new StringBuilder();
             for (String w : key.getPath().substring(6).split("_"))
@@ -157,7 +157,7 @@ public final class PaintKeys {
             return net.minecraft.network.chat.Component.literal(b + "Armour (worn)");
         }
         if (isItemKey(key)) {
-            ResourceLocation itemId = ResourceLocation.fromNamespaceAndPath(key.getNamespace(), key.getPath().substring(5));
+            Identifier itemId = Identifier.fromNamespaceAndPath(key.getNamespace(), key.getPath().substring(5));
             return BuiltInRegistries.ITEM.getValue(itemId).getName();
         }
         return BuiltInRegistries.BLOCK.getValue(key).getName();

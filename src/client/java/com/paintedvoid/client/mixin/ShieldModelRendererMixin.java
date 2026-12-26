@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.special.ShieldSpecialRenderer;
 import net.minecraft.core.component.DataComponentMap;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
@@ -30,7 +30,7 @@ public class ShieldModelRendererMixin {
     private void paintedvoid$paintedShield(@Nullable DataComponentMap data, ItemDisplayContext ctx, PoseStack matrices,
                                            MultiBufferSource consumers, int light, int overlay, boolean glint, CallbackInfo ci) {
         ci.cancel();
-        ResourceLocation tex = ShapeTextures.full(PaintKeys.SHIELD);
+        Identifier tex = ShapeTextures.full(PaintKeys.SHIELD);
         if (tex == null) return;
         matrices.pushPose();
         matrices.scale(1f, -1f, -1f);

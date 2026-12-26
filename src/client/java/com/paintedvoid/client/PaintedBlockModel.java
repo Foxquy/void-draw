@@ -15,7 +15,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class PaintedBlockModel implements BlockStateModel {
     private final BlockStateModel wrapped;
     private final Block block;
-    private final ResourceLocation key;
+    private final Identifier key;
     private final int faces;
     private final TextureAtlasSprite paint;
     private final Map<BlockModelPart, BlockModelPart> parts = new ConcurrentHashMap<>();
@@ -50,7 +50,7 @@ public final class PaintedBlockModel implements BlockStateModel {
     public BlockStateModel wrapped() { return wrapped; }
 
     /** The unpainted model of the block's default state, e.g. an upright log or a north-facing furnace. */
-    public static List<BlockModelPart> defaultParts(ResourceLocation key) {
+    public static List<BlockModelPart> defaultParts(Identifier key) {
         BlockState state = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState();
         BlockStateModel m = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getBlockModel(state);
         if (m instanceof PaintedBlockModel pm) m = pm.wrapped;

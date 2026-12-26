@@ -4,7 +4,7 @@ import com.paintedvoid.net.Payloads;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -25,16 +25,16 @@ public final class PaintServer {
 
     private final MinecraftServer server;
     private final Path dir;
-    private final Map<ResourceLocation, int[]> paints = new LinkedHashMap<>();
-    private final Map<ResourceLocation, String> painters = new HashMap<>();
-    private final Map<ResourceLocation, UUID> reservedBy = new HashMap<>();
-    private final Map<UUID, Deque<ResourceLocation>> queues = new HashMap<>();
-    private final Map<UUID, ResourceLocation> active = new HashMap<>();
+    private final Map<Identifier, int[]> paints = new LinkedHashMap<>();
+    private final Map<Identifier, String> painters = new HashMap<>();
+    private final Map<Identifier, UUID> reservedBy = new HashMap<>();
+    private final Map<UUID, Deque<Identifier>> queues = new HashMap<>();
+    private final Map<UUID, Identifier> active = new HashMap<>();
     /** Things a player skipped (Esc / Later): picked-up items won't ask again until this time. */
-    private final Map<UUID, Map<ResourceLocation, Long>> snoozedUntil = new HashMap<>();
+    private final Map<UUID, Map<Identifier, Long>> snoozedUntil = new HashMap<>();
     /** Liquids a player skipped while standing in them: asks again once they've got out and back in. */
-    private final Map<UUID, Set<ResourceLocation>> skippedLiquids = new HashMap<>();
-    private Set<ResourceLocation> validKeys;
+    private final Map<UUID, Set<Identifier>> skippedLiquids = new HashMap<>();
+    private Set<Identifier> validKeys;
 
     public PaintServer(MinecraftServer server) {
         this.server = server;
@@ -44,15 +44,15 @@ public final class PaintServer {
 
     // ---------------------------------------------------------------- storage
 
-    private static String fileName(ResourceLocation key) {
+    private static String fileName(Identifier key) {
         return key.getNamespace() + "__" + key.getPath().replace('/', '~') + ".png";
     }
 
-    private static ResourceLocation keyFromFile(String name) {
+    private static Identifier keyFromFile(String name) {
         String base = name.substring(0, name.length() - 4);
         int i = base.indexOf("__");
         if (i < 0) return null;
-        return ResourceLocation.tryParse(base.substring(0, i) + ":" + base.substring(i + 2).replace('~', '/'));
+        return Identifier.tryParse(base.substring(0, i) + ":" + base.substring(i + 2).replace('~', '/'));
     }
 
     private void load() {
@@ -61,7 +61,7 @@ public final class PaintServer {
             for (Path p : (Iterable<Path>) files::iterator) {
                 String n = p.getFileName().toString();
                 if (!n.endsWith(".png")) continue;
-                ResourceLocation key = keyFromFile(n);
+                Identifier key = keyFromFile(n);
                 if (key == null) continue;
                 try {
                     BufferedImage img = ImageIO.read(p.toFile());
@@ -94,7 +94,7 @@ public final class PaintServer {
                 for (String line : Files.readAllLines(meta)) {
                     int t = line.indexOf('\t');
                     if (t > 0) {
-                        ResourceLocation k = ResourceLocation.tryParse(line.substring(0, t));
+                        Identifier k = Identifier.tryParse(line.substring(0, t));
                         if (k != null) painters.put(k, line.substring(t + 1));
                     }
                 }
@@ -103,7 +103,7 @@ public final class PaintServer {
         PaintedVoid.LOGGER.info("Void Draw: loaded {} paintings", paints.size());
     }
 
-    private void save(ResourceLocation key, int[] px, String painter) {
+    private void save(Identifier key, int[] px, String painter) {
         try {
             Files.createDirectories(dir);
             int w = PaintKeys.imageWidth(key), h = PaintKeys.imageHeight(key);
@@ -117,11 +117,11 @@ public final class PaintServer {
         }
     }
 
-    public boolean isPainted(ResourceLocation key) {
+    public boolean isPainted(Identifier key) {
         return paints.containsKey(key);
     }
 
-    private boolean isValid(ResourceLocation key) {
+    private boolean isValid(Identifier key) {
         if (validKeys == null) validKeys = PaintKeys.allKeys();
         return validKeys.contains(key);
     }
@@ -145,17 +145,17 @@ public final class PaintServer {
     }
 
     /** Ask this player to paint the given key (if nobody has yet). */
-    public void request(ServerPlayer player, ResourceLocation key, boolean fromPickup) {
+    public void request(ServerPlayer player, Identifier key, boolean fromPickup) {
         request(player, key, fromPickup, false);
     }
 
-    private void request(ServerPlayer player, ResourceLocation key, boolean fromPickup, boolean fromTouch) {
+    private void request(ServerPlayer player, Identifier key, boolean fromPickup, boolean fromTouch) {
         if (key == null || isPainted(key) || !isValid(key)) return;
         UUID id = player.getUUID();
         if (fromTouch) {
             if (skippedLiquids.getOrDefault(id, Set.of()).contains(key)) return;
         } else if (fromPickup) {
-            Map<ResourceLocation, Long> sn = snoozedUntil.get(id);
+            Map<Identifier, Long> sn = snoozedUntil.get(id);
             if (sn != null && sn.getOrDefault(key, 0L) > System.currentTimeMillis()) return;
         }
         UUID owner = reservedBy.get(key);
@@ -175,9 +175,9 @@ public final class PaintServer {
 
     private void openNext(ServerPlayer player) {
         UUID id = player.getUUID();
-        Deque<ResourceLocation> q = queues.get(id);
+        Deque<Identifier> q = queues.get(id);
         while (q != null && !q.isEmpty()) {
-            ResourceLocation next = q.poll();
+            Identifier next = q.poll();
             if (isPainted(next)) { reservedBy.remove(next); continue; }
             active.put(id, next);
             ServerPlayNetworking.send(player, new Payloads.OpenPainter(next));
@@ -186,7 +186,7 @@ public final class PaintServer {
         active.remove(id);
     }
 
-    public void onSubmit(ServerPlayer player, ResourceLocation key, int[] px) {
+    public void onSubmit(ServerPlayer player, Identifier key, int[] px) {
         UUID id = player.getUUID();
         if (!key.equals(active.get(id))) return; // not yours to paint
         active.remove(id);
@@ -208,22 +208,22 @@ public final class PaintServer {
         openNext(player);
     }
 
-    public void onCancel(ServerPlayer player, ResourceLocation key) {
+    public void onCancel(ServerPlayer player, Identifier key) {
         UUID id = player.getUUID();
         if (!key.equals(active.get(id))) return;
         // Closing the painter = "later": drop everything queued for this player, and don't ask about
         // those again straight away. Only those things, and only for this player: anything else, or
         // anyone else, can still open the painter. Breaking a block always asks.
         long until = System.currentTimeMillis() + SNOOZE_MS;
-        List<ResourceLocation> skipped = new ArrayList<>();
+        List<Identifier> skipped = new ArrayList<>();
         skipped.add(key);
-        Deque<ResourceLocation> q = queues.remove(id);
+        Deque<Identifier> q = queues.remove(id);
         if (q != null) skipped.addAll(q);
         active.remove(id);
         reservedBy.values().removeIf(id::equals);
-        Map<ResourceLocation, Long> sn = snoozedUntil.computeIfAbsent(id, k -> new HashMap<>());
+        Map<Identifier, Long> sn = snoozedUntil.computeIfAbsent(id, k -> new HashMap<>());
         sn.values().removeIf(t -> t < System.currentTimeMillis());
-        for (ResourceLocation k : skipped) {
+        for (Identifier k : skipped) {
             sn.put(k, until);
             if (PaintKeys.isLiquid(k)) skippedLiquids.computeIfAbsent(id, x -> new HashSet<>()).add(k);
         }
@@ -259,9 +259,9 @@ public final class PaintServer {
     public void scanLiquids() {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (p.isSpectator()) continue;
-            Set<ResourceLocation> touching = new HashSet<>();
+            Set<Identifier> touching = new HashSet<>();
             var box = p.getBoundingBox().inflate(0.05);
-            var world = p.serverLevel();
+            var world = p.level();
             for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(
                     (int) Math.floor(box.minX), (int) Math.floor(box.minY), (int) Math.floor(box.minZ),
                     (int) Math.floor(box.maxX), (int) Math.floor(box.maxY), (int) Math.floor(box.maxZ))) {
@@ -270,12 +270,12 @@ public final class PaintServer {
                 // only if the liquid actually reaches the player (not just the empty top of a shallow block)
                 double top = pos.getY() + fluid.getHeight(world, pos);
                 if (top < box.minY) continue;
-                ResourceLocation key = PaintKeys.of(fluid.createLegacyBlock().getBlock());
+                Identifier key = PaintKeys.of(fluid.createLegacyBlock().getBlock());
                 touching.add(key);
                 request(p, key, true, true);
             }
             // got out of a liquid you skipped? next time you touch it, it asks again
-            Set<ResourceLocation> skipped = skippedLiquids.get(p.getUUID());
+            Set<Identifier> skipped = skippedLiquids.get(p.getUUID());
             if (skipped != null) skipped.retainAll(touching);
         }
     }

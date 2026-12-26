@@ -3,7 +3,7 @@ package com.paintedvoid.client;
 import com.paintedvoid.PaintKeys;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * The real 3D shape of things that aren't a plain cube (armour on a body, a shield), as the boxes
@@ -52,7 +52,7 @@ public final class ShapeModel {
         this.pieces = pieces;
     }
 
-    public static ShapeModel of(ResourceLocation key) {
+    public static ShapeModel of(Identifier key) {
         if (PaintKeys.isArmorKey(key)) return armor();
         if (PaintKeys.SHIELD.equals(key)) return shield();
         if (PaintKeys.isBedKey(key)) return bed();
