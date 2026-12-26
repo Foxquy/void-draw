@@ -14,6 +14,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -120,7 +121,7 @@ public class PaintScreen extends Screen {
             int[] out = new int[faces * P];
             if (PaintKeys.isItemKey(key)) {
                 Identifier tex = Identifier.fromNamespaceAndPath(key.getNamespace(), key.getPath());
-                TextureAtlasSprite s = ((TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS)).getSprite(tex);
+                TextureAtlasSprite s = mc.getAtlasManager().getAtlasOrThrow(AtlasIds.ITEMS).getSprite(tex);
                 if (!s.contents().name().equals(tex)) return null;
                 copySprite(s, out, 0);
                 return out;

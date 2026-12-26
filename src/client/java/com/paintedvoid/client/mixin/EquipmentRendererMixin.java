@@ -5,7 +5,7 @@ import com.paintedvoid.PaintKeys;
 import com.paintedvoid.client.ClientPaints;
 import com.paintedvoid.client.ShapeTextures;
 import net.minecraft.client.model.Model;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
@@ -28,16 +28,17 @@ public class EquipmentRendererMixin {
     /** Set at the start of each render call (render thread only): is this painted body armour? */
     private boolean paintedvoid$painted;
 
-        private static final String RENDER = "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/resources/Identifier;)V";
+    private static final String RENDER = "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V";
+
     private static Identifier paintedvoid$key(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
         if (type != EquipmentClientInfo.LayerType.HUMANOID && type != EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS) return null;
         return PaintKeys.armor(asset);
     }
 
     @Inject(method = RENDER, at = @At("HEAD"), cancellable = true)
-    private void paintedvoid$hide(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model model, ItemStack stack,
-                                  PoseStack matrices, MultiBufferSource consumers, int light, @Nullable Identifier texture,
-                                  CallbackInfo ci) {
+    private void paintedvoid$hide(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model<?> model,
+                                  Object renderState, ItemStack stack, PoseStack matrices, SubmitNodeCollector collector,
+                                  int light, @Nullable Identifier texture, int outline, int order, CallbackInfo ci) {
         Identifier key = paintedvoid$key(type, asset);
         paintedvoid$painted = key != null;
         if (key != null && ClientPaints.get(key) == null) ci.cancel();
@@ -45,9 +46,7 @@ public class EquipmentRendererMixin {
 
     @Redirect(method = RENDER, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;armorCutoutNoCull(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/rendertype/RenderType;"))
-    private RenderType paintedvoid$texture(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model model,
-                                            ItemStack stack, PoseStack matrices, MultiBufferSource consumers, int light,
-                                            @Nullable Identifier texture) {
+    private RenderType paintedvoid$texture(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
         Identifier key = paintedvoid$key(type, asset);
         Identifier painted = key == null ? null : ShapeTextures.armor(key, type == EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS);
         return RenderTypes.armorCutoutNoCull(painted == null ? tex : painted);
@@ -55,8 +54,8 @@ public class EquipmentRendererMixin {
 
     /** Painted armour shows the painted colours, not tinted by leather dye. */
     @ModifyArg(method = RENDER, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/model/Model;renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V"),
-            index = 4)
+            target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"),
+            index = 6)
     private int paintedvoid$noTint(int color) {
         return paintedvoid$painted ? -1 : color;
     }

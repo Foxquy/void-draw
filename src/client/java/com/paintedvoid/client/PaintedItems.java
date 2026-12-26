@@ -22,7 +22,8 @@ public final class PaintedItems {
     }
 
     public static TextureAtlasSprite sprite(Identifier key) {
-        TextureAtlasSprite s = Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(PaintKeys.spriteId(key));
+        TextureAtlasSprite s = ((TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS))
+                .getSprite(PaintKeys.spriteId(key));
         return s.contents().name().equals(PaintKeys.spriteId(key)) ? s : null;
     }
 
