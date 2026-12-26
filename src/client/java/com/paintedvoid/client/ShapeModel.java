@@ -111,7 +111,7 @@ public final class ShapeModel {
             for (var quad : cuboid.polygons) {
                 var vs = quad.vertices();
                 float[][] pts = new float[4][];
-                for (int i = 0; i < 4; i++) pts[i] = toPx(mat, vs[i].pos().x(), vs[i].pos().y(), vs[i].pos().z());
+                for (int i = 0; i < 4; i++) pts[i] = toPx(mat, vs[i].x(), vs[i].y(), vs[i].z());
                 float u1 = vs[1].u() * texW, v1 = vs[1].v() * texH, u2 = vs[0].u() * texW, v2 = vs[2].v() * texH;
                 if (Math.abs(u2 - u1) < 0.01f || Math.abs(v2 - v1) < 0.01f) continue;
                 // shade like the game does: tops brightest, bottoms darkest

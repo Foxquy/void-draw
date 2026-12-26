@@ -1,9 +1,7 @@
 package com.paintedvoid.client;
 
 import com.paintedvoid.PaintKeys;
-import net.fabricmc.fabric.api.renderer.v1.Renderer;
-import net.fabricmc.fabric.api.renderer.v1.material.BlendMode;
-import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.renderer.v1.mesh.QuadTransform;
 import net.minecraft.client.Minecraft;
@@ -122,11 +120,11 @@ public final class PaintedBlockModel implements BlockStateModel {
         }
         List<BlockModelPart> list = new ArrayList<>();
         wrapped.collectParts(random, list);
-        BlendMode paintMode = BlendMode.fromRenderLayer(ItemBlockRenderTypes.getChunkRenderType(state));
+        ChunkSectionLayer paintMode = ItemBlockRenderTypes.getChunkRenderType(state);
         boolean seeThrough = SeeThrough.is(state);
         for (BlockModelPart original : list) {
             if (!seeThrough) { // leaves, glass etc: clear pixels stay see-through
-                emitter.pushTransform(blend(BlendMode.SOLID));
+                emitter.pushTransform(blend(ChunkSectionLayer.SOLID));
                 original.emitQuads(emitter, cullTest);
                 emitter.popTransform();
             }
@@ -136,23 +134,12 @@ public final class PaintedBlockModel implements BlockStateModel {
         }
     }
 
-    private static final Map<BlendMode, QuadTransform> BLENDS = new ConcurrentHashMap<>();
-    private static final Map<RenderMaterial, RenderMaterial>[] MATERIALS = newMaterialMaps();
-
-    @SuppressWarnings("unchecked")
-    private static Map<RenderMaterial, RenderMaterial>[] newMaterialMaps() {
-        Map<RenderMaterial, RenderMaterial>[] m = new Map[BlendMode.values().length];
-        for (int i = 0; i < m.length; i++) m[i] = new ConcurrentHashMap<>();
-        return m;
-    }
-
-    /** Puts every quad in the given layer, keeping the rest of its material (shading etc). */
-    private static QuadTransform blend(BlendMode mode) {
-        return BLENDS.computeIfAbsent(mode, md -> q -> {
-            q.material(MATERIALS[md.ordinal()].computeIfAbsent(q.material(),
-                    base -> Renderer.get().materialFinder().copyFrom(base).blendMode(md).find()));
+    /** Puts every quad in the given layer, keeping the rest of its settings. */
+    private static QuadTransform blend(ChunkSectionLayer layer) {
+        return q -> {
+            q.renderLayer(layer);
             return true;
-        });
+        };
     }
 
     @Override

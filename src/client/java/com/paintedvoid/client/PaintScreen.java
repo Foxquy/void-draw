@@ -1,9 +1,7 @@
 package com.paintedvoid.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.paintedvoid.PaintKeys;
-import com.paintedvoid.client.mixin.DrawContextAccessor;
 import com.paintedvoid.client.mixin.SpriteContentsAccessor;
 import com.paintedvoid.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -13,7 +11,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -21,7 +21,6 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
@@ -121,7 +120,7 @@ public class PaintScreen extends Screen {
             int[] out = new int[faces * P];
             if (PaintKeys.isItemKey(key)) {
                 Identifier tex = Identifier.fromNamespaceAndPath(key.getNamespace(), key.getPath());
-                TextureAtlasSprite s = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(tex);
+                TextureAtlasSprite s = ((TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS)).getSprite(tex);
                 if (!s.contents().name().equals(tex)) return null;
                 copySprite(s, out, 0);
                 return out;
@@ -296,7 +295,7 @@ public class PaintScreen extends Screen {
 
     /** Click a face: edit just that one. Shift-click: add it to (or take it out of) the faces you're editing. */
     private void selectFace(int f) {
-        if (hasShiftDown()) { toggleFace(f); return; }
+        if (minecraft.hasShiftDown()) { toggleFace(f); return; }
         face = f;
         Arrays.fill(linked, false);
         linked[f] = true;
@@ -692,8 +691,7 @@ public class PaintScreen extends Screen {
     }
 
     private void drawShape(GuiGraphics ctx, View view, boolean hover, int mouseX, int mouseY) {
-        VertexConsumer vc = ((DrawContextAccessor) ctx).paintedvoid$getVertexConsumers().getBuffer(RenderType.gui());
-        Matrix4f m = ctx.pose().last().pose();
+        GuiQuads vc = new GuiQuads(new org.joml.Matrix3x2f(ctx.pose()));
         List<ShapeModel.Face> order = new ArrayList<>();
         for (ShapeModel.Face f : shape.faces) if (shows(f)) order.add(f);
         order.sort((a, b) -> Float.compare(view.depth(centre(a.p)), view.depth(centre(b.p))));
@@ -712,12 +710,12 @@ public class PaintScreen extends Screen {
                     else if (trace && reference != null && (reference[i] >>> 24) != 0) col = (shade(reference[i], f.shade) & 0xFFFFFF) | 0x90000000;
                     else if (front) col = 0x1CFFFFFF;
                     else continue;
-                    quad(vc, m, grid[y * (cols + 1) + x], grid[y * (cols + 1) + x + 1],
+                    quad(vc, grid[y * (cols + 1) + x], grid[y * (cols + 1) + x + 1],
                             grid[(y + 1) * (cols + 1) + x + 1], grid[(y + 1) * (cols + 1) + x], col);
                 }
             if (front) {
                 float[][] c = {view.project(f.p[0]), view.project(f.p[1]), view.project(f.p[2]), view.project(f.p[3])};
-                for (int i = 0; i < 4; i++) line(vc, m, c[i], c[(i + 1) % 4], 1f, 0x50FFFFFF);
+                for (int i = 0; i < 4; i++) line(vc, c[i], c[(i + 1) % 4], 1f, 0x50FFFFFF);
             }
         }
         if (hover && dragging == 0) {
@@ -728,9 +726,10 @@ public class PaintScreen extends Screen {
                 int ue = Math.min(hit[0] + s, f.uMax()), ve = Math.min(hit[1] + s, f.vMax());
                 float[][] c = {view.project(f.at(hit[0], hit[1])), view.project(f.at(ue, hit[1])),
                         view.project(f.at(ue, ve)), view.project(f.at(hit[0], ve))};
-                for (int i = 0; i < 4; i++) line(vc, m, c[i], c[(i + 1) % 4], 1.5f, 0xFFFFFF00);
+                for (int i = 0; i < 4; i++) line(vc, c[i], c[(i + 1) % 4], 1.5f, 0xFFFFFF00);
             }
         }
+        vc.submit(ctx);
     }
 
     // ------------------------------------------------------------------ input
@@ -755,8 +754,10 @@ public class PaintScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (super.mouseClicked(mx, my, button)) return true;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        double mx = event.x(), my = event.y();
+        int button = event.button();
         if (confirming) { confirming = false; refreshButtons(); }
         if (shape != null && mainView().contains(mx, my)) {
             int[] hit = pickShape(mainView(), mx, my);
@@ -807,7 +808,9 @@ public class PaintScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
         if (dragging == 1 && shape != null) {
             int[] hit = pickShape(mainView(), mx, my);
             if (hit != null && (tool == Tool.BRUSH || tool == Tool.ERASER) && button == 0) applyShapeTool(hit, false, button);
@@ -835,11 +838,13 @@ public class PaintScreen extends Screen {
             return true;
         }
         if (dragging == 2 || dragging == 3 || dragging == 5) { handlePicker(mx, my); return true; }
-        return super.mouseDragged(mx, my, button, dx, dy);
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mx = event.x(), my = event.y();
+        int button = event.button();
         if (dragging == 6 && !previewMoved && button == 1) {
             int[] hit = pickShape(mainView(), mx, my);
             if (hit != null) applyShapeTool(hit, true, 1);
@@ -849,12 +854,13 @@ public class PaintScreen extends Screen {
             if (f >= 0) selectFace(f);
         }
         dragging = 0;
-        return super.mouseReleased(mx, my, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (hexField.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) return super.keyPressed(keyCode, scanCode, modifiers);
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key(), modifiers = event.modifiers();
+        if (hexField.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) return super.keyPressed(event);
         if (keyCode == GLFW.GLFW_KEY_Z && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) { undo(); return true; }
         if (shape != null && !pieceTabs.isEmpty() && keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + pieceTabs.size()) {
             selectPiece(keyCode - GLFW.GLFW_KEY_1 - 1);
@@ -881,7 +887,7 @@ public class PaintScreen extends Screen {
             case GLFW.GLFW_KEY_M -> mirror = !mirror;
             case GLFW.GLFW_KEY_T -> trace = reference != null && !trace;
             case GLFW.GLFW_KEY_A -> { if (faces > 1) setAllFaces(!allFaces()); }
-            default -> { return super.keyPressed(keyCode, scanCode, modifiers); }
+            default -> { return super.keyPressed(event); }
         }
         refreshButtons();
         return true;
@@ -894,37 +900,29 @@ public class PaintScreen extends Screen {
         return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 
-    private static void quad(VertexConsumer vc, Matrix4f m, float[] a, float[] b, float[] c, float[] d, int color) {
+    private static void quad(GuiQuads vc, float[] a, float[] b, float[] c, float[] d, int color) {
         // both windings so it shows whichever way it faces
-        vc.addVertex(m, a[0], a[1], 0).setColor(color);
-        vc.addVertex(m, b[0], b[1], 0).setColor(color);
-        vc.addVertex(m, c[0], c[1], 0).setColor(color);
-        vc.addVertex(m, d[0], d[1], 0).setColor(color);
-        vc.addVertex(m, d[0], d[1], 0).setColor(color);
-        vc.addVertex(m, c[0], c[1], 0).setColor(color);
-        vc.addVertex(m, b[0], b[1], 0).setColor(color);
-        vc.addVertex(m, a[0], a[1], 0).setColor(color);
+        for (float[] p : new float[][]{a, b, c, d, d, c, b, a}) vc.add(p, color);
     }
 
-    private static void line(VertexConsumer vc, Matrix4f m, float[] a, float[] b, float w, int color) {
+    private static void line(GuiQuads vc, float[] a, float[] b, float w, int color) {
         float dx = b[0] - a[0], dy = b[1] - a[1];
         float len = (float) Math.sqrt(dx * dx + dy * dy);
         if (len < 0.001f) return;
         float nx = -dy / len * w / 2, ny = dx / len * w / 2;
-        quad(vc, m, new float[]{a[0] + nx, a[1] + ny}, new float[]{b[0] + nx, b[1] + ny},
+        quad(vc, new float[]{a[0] + nx, a[1] + ny}, new float[]{b[0] + nx, b[1] + ny},
                 new float[]{b[0] - nx, b[1] - ny}, new float[]{a[0] - nx, a[1] - ny}, color);
     }
 
-    private void outline(VertexConsumer vc, Matrix4f m, int f, float w, int color) {
+    private void outline(GuiQuads vc, int f, float w, int color) {
         float[][] c = faceCorners(f);
-        for (int i = 0; i < 4; i++) line(vc, m, c[i], c[(i + 1) % 4], w, color);
+        for (int i = 0; i < 4; i++) line(vc, c[i], c[(i + 1) % 4], w, color);
     }
 
     private void drawCube(GuiGraphics ctx, int mouseX, int mouseY) {
-        VertexConsumer vc = ((DrawContextAccessor) ctx).paintedvoid$getVertexConsumers().getBuffer(RenderType.gui());
-        Matrix4f m = ctx.pose().last().pose();
+        GuiQuads vc = new GuiQuads(new org.joml.Matrix3x2f(ctx.pose()));
         // faint wireframe of the hidden edges, so a see-through block still shows its shape
-        for (int f = 0; f < 6; f++) if (!faceVisible(f)) outline(vc, m, f, 1f, 0x40FFFFFF);
+        for (int f = 0; f < 6; f++) if (!faceVisible(f)) outline(vc, f, 1f, 0x40FFFFFF);
         float step = 1f / N;
         for (int f = 0; f < 6; f++) {
             if (!faceVisible(f)) continue;
@@ -933,20 +931,21 @@ public class PaintScreen extends Screen {
                     int p = pixels[f * P + y * N + x];
                     if ((p >>> 24) == 0) continue;
                     float u = x * step, v = y * step;
-                    quad(vc, m, project(facePoint(f, u, v)), project(facePoint(f, u + step, v)),
+                    quad(vc, project(facePoint(f, u, v)), project(facePoint(f, u + step, v)),
                             project(facePoint(f, u + step, v + step)), project(facePoint(f, u, v + step)),
                             shade(p | 0xFF000000, SHADE[f]));
                 }
         }
-        for (int f = 0; f < 6; f++) if (faceVisible(f)) outline(vc, m, f, 1f, 0x60FFFFFF);
+        for (int f = 0; f < 6; f++) if (faceVisible(f)) outline(vc, f, 1f, 0x60FFFFFF);
         int hover = dragging == 0 && inPreview(mouseX, mouseY) ? faceAt(mouseX, mouseY) : -1;
-        if (hover >= 0 && (allFaces() || hover != face)) outline(vc, m, hover, 1.5f, 0xFFFFFFFF);
+        if (hover >= 0 && (allFaces() || hover != face)) outline(vc, hover, 1.5f, 0xFFFFFFFF);
         boolean all = allFaces();
         for (int f = 0; f < 6; f++) {
             if (!linked[f] || !faceVisible(f)) continue;
-            if (all) outline(vc, m, f, 1.5f, 0xFF55FF55);
-            else outline(vc, m, f, f == face ? 2f : 1.5f, f == face ? 0xFFFFFF00 : 0xFF55DDFF);
+            if (all) outline(vc, f, 1.5f, 0xFF55FF55);
+            else outline(vc, f, f == face ? 2f : 1.5f, f == face ? 0xFFFFFF00 : 0xFF55DDFF);
         }
+        vc.submit(ctx);
     }
 
     @Override
@@ -1086,7 +1085,7 @@ public class PaintScreen extends Screen {
             for (int i = 0; i < help.length && ly + 2 + i * 9 + 9 <= doneBtn.getY(); i++)
                 ctx.drawString(font, help[i], prevX, ly + 2 + i * 9, 0xFF777777, false);
             int hf = dragging == 0 && inPreview(mouseX, mouseY) ? faceAt(mouseX, mouseY) : -1;
-            if (hf >= 0) ctx.renderTooltip(font, Component.literal(PaintKeys.FACE_NAMES[hf] + " face"), mouseX, mouseY);
+            if (hf >= 0) ctx.setTooltipForNextFrame(font, Component.literal(PaintKeys.FACE_NAMES[hf] + " face"), mouseX, mouseY);
         } else {
             // tiled preview (3x3) so you can see how it repeats
             ctx.drawString(font, "Preview", prevX, canvasY, 0xFFAAAAAA, false);
@@ -1197,8 +1196,9 @@ public class PaintScreen extends Screen {
         brushSize = 3;
         int[] before = pixels.clone();
         double mx = viewX + viewSize / 2.0, my = viewY + viewSize / 2.0;
-        mouseClicked(mx, my, 0);
-        mouseReleased(mx, my, 0);
+        var click = new MouseButtonEvent(mx, my, new MouseButtonInfo(0, 0));
+        mouseClicked(click, false);
+        mouseReleased(click);
         int changed = 0;
         for (int i = 0; i < pixels.length; i++) if (pixels[i] != before[i]) changed++;
         return changed;

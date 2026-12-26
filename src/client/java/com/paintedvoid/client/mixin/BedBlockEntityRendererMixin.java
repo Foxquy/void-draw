@@ -8,7 +8,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.util.function.Function;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.blockentity.BedRenderer;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.resources.Identifier;
@@ -25,7 +26,7 @@ public class BedBlockEntityRendererMixin {
         String path = tex.getPath();
         if (path.startsWith("entity/bed/")) {
             Identifier painted = ShapeTextures.full(Identifier.fromNamespaceAndPath(tex.getNamespace(), path.substring("entity/bed/".length()) + "_bed"));
-            if (painted != null) return consumers.getBuffer(RenderType.entityCutout(painted));
+            if (painted != null) return consumers.getBuffer(RenderTypes.entityCutout(painted));
         }
         return sprite.buffer(consumers, layer);
     }

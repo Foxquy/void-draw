@@ -6,7 +6,8 @@ import com.paintedvoid.client.ClientPaints;
 import com.paintedvoid.client.ShapeTextures;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
 import net.minecraft.resources.ResourceKey;
@@ -43,13 +44,13 @@ public class EquipmentRendererMixin {
     }
 
     @Redirect(method = RENDER, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/RenderType;armorCutoutNoCull(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/RenderType;"))
+            target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;armorCutoutNoCull(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/rendertype/RenderType;"))
     private RenderType paintedvoid$texture(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model model,
                                             ItemStack stack, PoseStack matrices, MultiBufferSource consumers, int light,
                                             @Nullable Identifier texture) {
         Identifier key = paintedvoid$key(type, asset);
         Identifier painted = key == null ? null : ShapeTextures.armor(key, type == EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS);
-        return RenderType.armorCutoutNoCull(painted == null ? tex : painted);
+        return RenderTypes.armorCutoutNoCull(painted == null ? tex : painted);
     }
 
     /** Painted armour shows the painted colours, not tinted by leather dye. */

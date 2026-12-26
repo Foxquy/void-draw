@@ -4,9 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.paintedvoid.PaintKeys;
 import com.paintedvoid.client.ShapeTextures;
-import net.minecraft.client.model.ShieldModel;
+import net.minecraft.client.model.object.equipment.ShieldModel;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.special.ShieldSpecialRenderer;
 import net.minecraft.core.component.DataComponentMap;
@@ -34,7 +35,7 @@ public class ShieldModelRendererMixin {
         if (tex == null) return;
         matrices.pushPose();
         matrices.scale(1f, -1f, -1f);
-        VertexConsumer vc = ItemRenderer.getFoilBuffer(consumers, RenderType.entityCutoutNoCull(tex),
+        VertexConsumer vc = ItemRenderer.getFoilBuffer(consumers, RenderTypes.entityCutoutNoCull(tex),
                 ctx == ItemDisplayContext.GUI, glint);
         model.handle().render(matrices, vc, light, overlay);
         model.plate().render(matrices, vc, light, overlay);

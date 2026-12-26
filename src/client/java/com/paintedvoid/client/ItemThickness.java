@@ -1,6 +1,7 @@
 package com.paintedvoid.client;
 
 import com.paintedvoid.PaintKeys;
+import net.minecraft.client.model.geom.builders.UVPair;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -17,7 +18,6 @@ import net.minecraft.core.Direction;
 public final class ItemThickness {
     private ItemThickness() {}
 
-    private static final int STRIDE = 8;
     private static final float Z0 = 7.5f / 16f, Z1 = 8.5f / 16f;
 
     /** @return the painted item with thickness, or null if this isn't a normal flat item model */
@@ -57,33 +57,25 @@ public final class ItemThickness {
     private static void wall(List<BakedQuad> out, TextureAtlasSprite s, int px, int py, float... v) {
         float u = s.getU((px + 0.5f) / 16f), w = s.getV((py + 0.5f) / 16f);
         for (int pass = 0; pass < 2; pass++) {
-            int[] data = new int[4 * STRIDE];
-            float[][] p = new float[4][];
+            Vector3f[] p = new Vector3f[4];
             for (int i = 0; i < 4; i++) {
                 int k = pass == 0 ? i : 3 - i;
-                p[i] = new float[]{v[k * 3], v[k * 3 + 1], v[k * 3 + 2]};
-                int o = i * STRIDE;
-                data[o] = Float.floatToRawIntBits(p[i][0]);
-                data[o + 1] = Float.floatToRawIntBits(p[i][1]);
-                data[o + 2] = Float.floatToRawIntBits(p[i][2]);
-                data[o + 3] = -1;
-                data[o + 4] = Float.floatToRawIntBits(u);
-                data[o + 5] = Float.floatToRawIntBits(w);
+                p[i] = new Vector3f(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
             }
-            Vector3f a = new Vector3f(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]);
-            Vector3f b = new Vector3f(p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]);
+            long uv = UVPair.pack(u, w);
+            Vector3f a = new Vector3f(p[1]).sub(p[0]);
+            Vector3f b = new Vector3f(p[2]).sub(p[0]);
             Vector3f nrm = a.cross(b);
             Direction face = Direction.getApproximateNearest(nrm.x, nrm.y, nrm.z);
-            out.add(new BakedQuad(data, -1, face, s, true, 0));
+            out.add(new BakedQuad(p[0], p[1], p[2], p[3], uv, uv, uv, uv, -1, face, s, true, 0));
         }
     }
 
     private static float[] bounds(BakedQuad q) {
         float[] b = {9, 9, 9, -9, -9, -9};
-        int[] d = q.vertices();
         for (int i = 0; i < 4; i++)
             for (int c = 0; c < 3; c++) {
-                float f = Float.intBitsToFloat(d[i * STRIDE + c]);
+                float f = q.position(i).get(c);
                 b[c] = Math.min(b[c], f);
                 b[c + 3] = Math.max(b[c + 3], f);
             }

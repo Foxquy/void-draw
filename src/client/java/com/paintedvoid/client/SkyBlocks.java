@@ -17,9 +17,9 @@ public final class SkyBlocks {
 
     /** Must run before shaders are compiled (client init is early enough). */
     public static void init() {
-        RenderPipelineAccessor solid = (RenderPipelineAccessor) RenderPipelines.SOLID;
+        RenderPipelineAccessor solid = (RenderPipelineAccessor) RenderPipelines.SOLID_TERRAIN;
         solid.paintedvoid$setWriteColor(false);
         solid.paintedvoid$setWriteAlpha(false);
-        solid.paintedvoid$setShaderDefines(RenderPipelines.CUTOUT_MIPPED.getShaderDefines());
+        solid.paintedvoid$setShaderDefines(RenderPipelines.CUTOUT_TERRAIN.getShaderDefines());
     }
 }

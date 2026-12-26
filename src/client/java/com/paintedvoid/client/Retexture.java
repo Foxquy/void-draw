@@ -3,6 +3,7 @@ package com.paintedvoid.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.ToIntFunction;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
@@ -11,13 +12,10 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
  * Block paintings hold six faces in a 3x2 grid; the quad goes to the tile of its face.
  */
 public final class Retexture {
-    private static final int STRIDE = 8, UV = 4;
-
-    private Retexture() {}
+        private Retexture() {}
 
     public static BakedQuad quad(BakedQuad q, TextureAtlasSprite to, int face, int faces) {
         TextureAtlasSprite from = q.sprite();
-        int[] data = q.vertices().clone();
         float du = from.getU1() - from.getU0(), dv = from.getV1() - from.getV0();
         float tw = (to.getU1() - to.getU0()), th = (to.getV1() - to.getV0());
         float u0 = to.getU0(), v0 = to.getV0();
@@ -27,15 +25,15 @@ public final class Retexture {
             u0 += (face % 3) * tw;
             v0 += (face / 3) * th;
         }
+        long[] uv = new long[4];
         for (int v = 0; v < 4; v++) {
-            int i = v * STRIDE + UV;
-            float u = Float.intBitsToFloat(data[i]), w = Float.intBitsToFloat(data[i + 1]);
+            float u = UVPair.unpackU(q.packedUV(v)), w = UVPair.unpackV(q.packedUV(v));
             float fu = du == 0 ? 0 : (u - from.getU0()) / du;
             float fv = dv == 0 ? 0 : (w - from.getV0()) / dv;
-            data[i] = Float.floatToRawIntBits(u0 + fu * tw);
-            data[i + 1] = Float.floatToRawIntBits(v0 + fv * th);
+            uv[v] = UVPair.pack(u0 + fu * tw, v0 + fv * th);
         }
-        return new BakedQuad(data, -1, q.direction(), to, q.shade(), q.lightEmission());
+        return new BakedQuad(q.position0(), q.position1(), q.position2(), q.position3(), uv[0], uv[1], uv[2], uv[3],
+                -1, q.direction(), to, q.shade(), q.lightEmission());
     }
 
     public static List<BakedQuad> quads(List<BakedQuad> in, TextureAtlasSprite to, int faces, ToIntFunction<BakedQuad> faceOf) {

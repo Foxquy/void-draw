@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MipmapGenerator;
+import net.minecraft.client.renderer.texture.MipmapStrategy;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -118,9 +119,10 @@ public final class ClientPaints {
         NativeImage base = acc.paintedvoid$getImage();
         fillImage(key, base, shift);
         NativeImage[] old = acc.paintedvoid$getMipmaps();
-        NativeImage[] levels = MipmapGenerator.generateMipLevels(new NativeImage[]{base}, atlasMipLevel);
+        NativeImage[] levels = MipmapGenerator.generateMipLevels(
+                sprite.contents().name(), new NativeImage[]{base}, atlasMipLevel, MipmapStrategy.MEAN, 0f);
         for (int i = 1; i < old.length; i++) if (old[i] != base) old[i].close();
         acc.paintedvoid$setMipmaps(levels);
-        sprite.uploadFirstFrame(atlas.getTexture());
+        for (int level = 0; level < levels.length; level++) sprite.uploadFirstFrame(atlas.getTexture(), level);
     }
 }

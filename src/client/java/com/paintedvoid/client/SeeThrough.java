@@ -3,7 +3,7 @@ package com.paintedvoid.client;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,7 +25,7 @@ public final class SeeThrough {
             if (b instanceof LeavesBlock) return true; // solid with "fast" graphics, but still leaves
             VANILLA.set(true);
             try {
-                return ItemBlockRenderTypes.getChunkRenderType(state) != RenderType.solid();
+                return ItemBlockRenderTypes.getChunkRenderType(state) != ChunkSectionLayer.SOLID;
             } finally {
                 VANILLA.set(false);
             }
