@@ -1,13 +1,13 @@
 package com.paintedvoid.client;
 
 import com.paintedvoid.PaintKeys;
-import net.minecraft.client.render.model.BakedQuad;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.util.math.Direction;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
 
 /**
  * Flat items (tools, ingots, food...) in Minecraft are a 1-pixel-thick slab: a front, a back,
@@ -21,14 +21,14 @@ public final class ItemThickness {
     private static final float Z0 = 7.5f / 16f, Z1 = 8.5f / 16f;
 
     /** @return the painted item with thickness, or null if this isn't a normal flat item model */
-    public static List<BakedQuad> build(List<BakedQuad> original, Sprite paint, int[] px) {
+    public static List<BakedQuad> build(List<BakedQuad> original, TextureAtlasSprite paint, int[] px) {
         BakedQuad front = null, back = null;
         for (BakedQuad q : original) {
             float[] b = bounds(q);
             if (b[2] < Z0 - 0.01f || b[5] > Z1 + 0.01f) return null; // something sticks out: not a flat item
             boolean full = b[0] < 0.01f && b[3] > 0.99f && b[1] < 0.01f && b[4] > 0.99f;
-            if (full && q.face() == Direction.SOUTH && front == null) front = q;
-            if (full && q.face() == Direction.NORTH && back == null) back = q;
+            if (full && q.direction() == Direction.SOUTH && front == null) front = q;
+            if (full && q.direction() == Direction.NORTH && back == null) back = q;
         }
         if (front == null || back == null) return null;
 
@@ -54,8 +54,8 @@ public final class ItemThickness {
     }
 
     /** One side wall, coloured like its pixel. Added both ways round so it shows from either side. */
-    private static void wall(List<BakedQuad> out, Sprite s, int px, int py, float... v) {
-        float u = s.getFrameU((px + 0.5f) / 16f), w = s.getFrameV((py + 0.5f) / 16f);
+    private static void wall(List<BakedQuad> out, TextureAtlasSprite s, int px, int py, float... v) {
+        float u = s.getU((px + 0.5f) / 16f), w = s.getV((py + 0.5f) / 16f);
         for (int pass = 0; pass < 2; pass++) {
             int[] data = new int[4 * STRIDE];
             float[][] p = new float[4][];
@@ -73,14 +73,14 @@ public final class ItemThickness {
             Vector3f a = new Vector3f(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]);
             Vector3f b = new Vector3f(p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]);
             Vector3f nrm = a.cross(b);
-            Direction face = Direction.getFacing(nrm.x, nrm.y, nrm.z);
+            Direction face = Direction.getApproximateNearest(nrm.x, nrm.y, nrm.z);
             out.add(new BakedQuad(data, -1, face, s, true, 0));
         }
     }
 
     private static float[] bounds(BakedQuad q) {
         float[] b = {9, 9, 9, -9, -9, -9};
-        int[] d = q.vertexData();
+        int[] d = q.vertices();
         for (int i = 0; i < 4; i++)
             for (int c = 0; c < 3; c++) {
                 float f = Float.intBitsToFloat(d[i * STRIDE + c]);

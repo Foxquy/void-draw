@@ -1,13 +1,12 @@
 package com.paintedvoid.client;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.LeavesBlock;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Blocks that are normally see-through in places: leaves, vines, grass, flowers, glass, ice...
@@ -26,7 +25,7 @@ public final class SeeThrough {
             if (b instanceof LeavesBlock) return true; // solid with "fast" graphics, but still leaves
             VANILLA.set(true);
             try {
-                return RenderLayers.getBlockLayer(state) != RenderLayer.getSolid();
+                return ItemBlockRenderTypes.getChunkRenderType(state) != RenderType.solid();
             } finally {
                 VANILLA.set(false);
             }

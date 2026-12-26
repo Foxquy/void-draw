@@ -8,11 +8,11 @@ import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
-import net.minecraft.block.Blocks;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.texture.SpriteAtlasTexture;
-import net.minecraft.client.util.SpriteIdentifier;
-import net.minecraft.fluid.Fluids;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.Material;
 
 public class PaintedVoidClient implements ClientModInitializer {
     @Override
@@ -21,8 +21,8 @@ public class PaintedVoidClient implements ClientModInitializer {
 
         ModelLoadingPlugin.register(ctx -> ctx.modifyBlockModelAfterBake().register((model, c) -> {
             var key = PaintKeys.of(c.state().getBlock());
-            Sprite paint = c.baker().getSpriteGetter().get(
-                    new SpriteIdentifier(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE, PaintKeys.spriteId(key)), () -> "paintedvoid");
+            TextureAtlasSprite paint = c.baker().sprites().get(
+				new Material(TextureAtlas.LOCATION_BLOCKS, PaintKeys.spriteId(key)), () -> "paintedvoid");
             return new PaintedBlockModel(model, c.state().getBlock(), paint);
         }));
 

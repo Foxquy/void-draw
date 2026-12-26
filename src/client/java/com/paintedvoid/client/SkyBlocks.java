@@ -1,7 +1,7 @@
 package com.paintedvoid.client;
 
 import com.paintedvoid.client.mixin.RenderPipelineAccessor;
-import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.renderer.RenderPipelines;
 
 /**
  * Clear (unpainted) blocks look like the sky: you can't see anything behind them.

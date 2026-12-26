@@ -1,10 +1,9 @@
 package com.paintedvoid.client;
 
 import com.paintedvoid.PaintKeys;
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The real 3D shape of things that aren't a plain cube (armour on a body, a shield), as the boxes
@@ -53,7 +52,7 @@ public final class ShapeModel {
         this.pieces = pieces;
     }
 
-    public static ShapeModel of(Identifier key) {
+    public static ShapeModel of(ResourceLocation key) {
         if (PaintKeys.isArmorKey(key)) return armor();
         if (PaintKeys.SHIELD.equals(key)) return shield();
         if (PaintKeys.isBedKey(key)) return bed();
@@ -93,23 +92,23 @@ public final class ShapeModel {
     /** A bed lying as placed: both halves, built from the game's own bed model so every side lines up. */
     private static ShapeModel bed() {
         ShapeModel m = new ShapeModel(64, 64, "Head", "Foot");
-        m.addModel(BED_HEAD, net.minecraft.client.render.block.entity.BedBlockEntityRenderer.getHeadTexturedModelData().createModel(), false);
-        m.addModel(BED_FOOT, net.minecraft.client.render.block.entity.BedBlockEntityRenderer.getFootTexturedModelData().createModel(), true);
+        m.addModel(BED_HEAD, net.minecraft.client.renderer.blockentity.BedRenderer.createHeadLayer().bakeRoot(), false);
+        m.addModel(BED_FOOT, net.minecraft.client.renderer.blockentity.BedRenderer.createFootLayer().bakeRoot(), true);
         return m;
     }
 
     /** Adds every side of a vanilla bed half, placed the way BedBlockEntityRenderer places it. */
-    private void addModel(int piece, net.minecraft.client.model.ModelPart part, boolean foot) {
-        var ms = new net.minecraft.client.util.math.MatrixStack();
+    private void addModel(int piece, net.minecraft.client.model.geom.ModelPart part, boolean foot) {
+        var ms = new com.mojang.blaze3d.vertex.PoseStack();
         ms.translate(0f, 0.5625f, foot ? -1f : 0f);
-        ms.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X.rotationDegrees(90f));
+        ms.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90f));
         ms.translate(0.5f, 0.5f, 0.5f);
-        ms.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(180f + net.minecraft.util.math.Direction.SOUTH.getPositiveHorizontalDegrees()));
+        ms.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(180f + net.minecraft.core.Direction.SOUTH.toYRot()));
         ms.translate(-0.5f, -0.5f, -0.5f);
-        part.forEachCuboid(ms, (entry, path, index, cuboid) -> {
-            var mat = entry.getPositionMatrix();
+        part.visit(ms, (entry, path, index, cuboid) -> {
+            var mat = entry.pose();
             float[] mid = toPx(mat, (cuboid.minX + cuboid.maxX) / 2, (cuboid.minY + cuboid.maxY) / 2, (cuboid.minZ + cuboid.maxZ) / 2);
-            for (var quad : cuboid.sides) {
+            for (var quad : cuboid.polygons) {
                 var vs = quad.vertices();
                 float[][] pts = new float[4][];
                 for (int i = 0; i < 4; i++) pts[i] = toPx(mat, vs[i].pos().x(), vs[i].pos().y(), vs[i].pos().z());
