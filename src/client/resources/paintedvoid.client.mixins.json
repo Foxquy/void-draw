@@ -10,6 +10,7 @@
     "BlockRenderManagerMixin",
     "DrawContextAccessor",
     "EquipmentRendererMixin",
+    "ItemModelResolverMixin",
     "PaintFlagBlockMixin",
     "PaintFlagItemMixin",
     "RenderPipelineAccessor",
