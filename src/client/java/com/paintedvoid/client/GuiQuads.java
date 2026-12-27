@@ -1,15 +1,14 @@
 package com.paintedvoid.client;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.paintedvoid.client.mixin.DrawContextAccessor;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.gui.render.state.GuiElementRenderState;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2fc;
 import org.joml.Vector2f;
@@ -38,8 +37,8 @@ final class GuiQuads implements GuiElementRenderState {
         maxY = Math.max(maxY, v.y);
     }
 
-    void submit(GuiGraphics ctx) {
-        if (!points.isEmpty()) ((DrawContextAccessor) ctx).paintedvoid$getGuiRenderState().submitGuiElement(this);
+    void submit(GuiGraphicsExtractor ctx) {
+        if (!points.isEmpty()) ((DrawContextAccessor) ctx).paintedvoid$getGuiRenderState().addGuiElement(this);
     }
 
     @Override
@@ -48,8 +47,8 @@ final class GuiQuads implements GuiElementRenderState {
     }
 
     @Override
-    public RenderPipeline pipeline() {
-        return RenderPipelines.GUI;
+    public GuiPipeline pipeline() {
+        return GuiPipeline.DEFAULT;
     }
 
     @Override

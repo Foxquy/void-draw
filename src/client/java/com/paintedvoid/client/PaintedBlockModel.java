@@ -2,20 +2,20 @@ package com.paintedvoid.client;
 
 import com.paintedvoid.PaintKeys;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
-import net.fabricmc.fabric.api.renderer.v1.mesh.QuadTransform;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadTransform;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockModelPart;
-import net.minecraft.client.renderer.block.model.BlockStateModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -34,7 +34,7 @@ public final class PaintedBlockModel implements BlockStateModel {
     private final Identifier key;
     private final int faces;
     private final TextureAtlasSprite paint;
-    private final Map<BlockModelPart, BlockModelPart> parts = new ConcurrentHashMap<>();
+    private final Map<BlockStateModelPart, BlockStateModelPart> parts = new ConcurrentHashMap<>();
     private volatile Map<TextureAtlasSprite, EnumSet<Direction>> defaultFaces;
 
     public PaintedBlockModel(BlockStateModel wrapped, Block block, TextureAtlasSprite paint) {
@@ -48,16 +48,16 @@ public final class PaintedBlockModel implements BlockStateModel {
     public BlockStateModel wrapped() { return wrapped; }
 
     /** The unpainted model of the block's default state, e.g. an upright log or a north-facing furnace. */
-    public static List<BlockModelPart> defaultParts(Identifier key) {
+    public static List<BlockStateModelPart> defaultParts(Identifier key) {
         BlockState state = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState();
-        BlockStateModel m = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getBlockModel(state);
+        BlockStateModel m = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
         if (m instanceof PaintedBlockModel pm) m = pm.wrapped;
-        List<BlockModelPart> out = new ArrayList<>();
+        List<BlockStateModelPart> out = new ArrayList<>();
         m.collectParts(RandomSource.create(42L), out);
         return out;
     }
 
-    private static List<BakedQuad> allQuads(BlockModelPart p) {
+    private static List<BakedQuad> allQuads(BlockStateModelPart p) {
         List<BakedQuad> out = new ArrayList<>(p.getQuads(null));
         for (Direction d : Direction.values()) out.addAll(p.getQuads(d));
         return out;
@@ -69,9 +69,9 @@ public final class PaintedBlockModel implements BlockStateModel {
         if (m == null) {
             m = new HashMap<>();
             try {
-                for (BlockModelPart p : defaultParts(key))
+                for (BlockStateModelPart p : defaultParts(key))
                     for (BakedQuad q : allQuads(p))
-                        m.computeIfAbsent(q.sprite(), s -> EnumSet.noneOf(Direction.class)).add(q.direction());
+                        m.computeIfAbsent(q.materialInfo().sprite(), s -> EnumSet.noneOf(Direction.class)).add(q.direction());
             } catch (Exception ignored) {}
             defaultFaces = m;
         }
@@ -84,14 +84,14 @@ public final class PaintedBlockModel implements BlockStateModel {
      */
     private int faceOf(BakedQuad q) {
         Direction d = q.direction();
-        EnumSet<Direction> set = defaultFaces().get(q.sprite());
+        EnumSet<Direction> set = defaultFaces().get(q.materialInfo().sprite());
         if (set == null || set.isEmpty() || set.contains(d)) return d.ordinal();
         for (Direction o : set) if (o.getAxisDirection() == d.getAxisDirection()) return o.ordinal();
         return set.iterator().next().ordinal();
     }
 
     @Override
-    public void collectParts(RandomSource random, List<BlockModelPart> out) {
+    public void collectParts(RandomSource random, List<BlockStateModelPart> out) {
         if (!PaintFlag.painted(block)) {
             // Clear block: keep its normal shape. It's drawn in the "solid" layer, which only blocks
             // the view (see SkyBlocks), so you see the sky through it and nothing behind it.
@@ -115,44 +115,49 @@ public final class PaintedBlockModel implements BlockStateModel {
     public void emitQuads(QuadEmitter emitter, BlockAndTintGetter view, BlockPos pos, BlockState state, RandomSource random,
                           Predicate<Direction> cullTest) {
         if (!PaintFlag.painted(block)) {
+            // clear block: whatever layer it normally uses, draw it in "solid"
+            emitter.pushTransform(layer(ChunkSectionLayer.SOLID));
             wrapped.emitQuads(emitter, view, pos, state, random, cullTest);
+            emitter.popTransform();
             return;
         }
-        List<BlockModelPart> list = new ArrayList<>();
+        List<BlockStateModelPart> list = new ArrayList<>();
         wrapped.collectParts(random, list);
-        ChunkSectionLayer paintMode = ItemBlockRenderTypes.getChunkRenderType(state);
-        boolean seeThrough = SeeThrough.is(state);
-        for (BlockModelPart original : list) {
+        boolean seeThrough = SeeThrough.is(state, list);
+        for (BlockStateModelPart original : list) {
             if (!seeThrough) { // leaves, glass etc: clear pixels stay see-through
-                emitter.pushTransform(blend(ChunkSectionLayer.SOLID));
+                emitter.pushTransform(layer(ChunkSectionLayer.SOLID));
                 original.emitQuads(emitter, cullTest);
                 emitter.popTransform();
             }
-            emitter.pushTransform(blend(paintMode));
             parts.computeIfAbsent(original, Part::new).emitQuads(emitter, cullTest);
-            emitter.popTransform();
         }
     }
 
     /** Puts every quad in the given layer, keeping the rest of its settings. */
-    private static QuadTransform blend(ChunkSectionLayer layer) {
+    private static QuadTransform layer(ChunkSectionLayer layer) {
         return q -> {
-            q.renderLayer(layer);
+            q.chunkLayer(layer);
             return true;
         };
     }
 
     @Override
-    public TextureAtlasSprite particleIcon() {
-        return paint;
+    public Material.Baked particleMaterial() {
+        return new Material.Baked(paint, false);
     }
 
-    private final class Part implements BlockModelPart {
-        private final BlockModelPart original;
+    @Override
+    public int materialFlags() {
+        return wrapped.materialFlags();
+    }
+
+    private final class Part implements BlockStateModelPart {
+        private final BlockStateModelPart original;
         private final List<BakedQuad> general;
         private final Map<Direction, List<BakedQuad>> sided = new EnumMap<>(Direction.class);
 
-        Part(BlockModelPart original) {
+        Part(BlockStateModelPart original) {
             this.original = original;
             this.general = Retexture.quads(original.getQuads(null), paint, faces, PaintedBlockModel.this::faceOf);
             for (Direction d : Direction.values())
@@ -170,8 +175,13 @@ public final class PaintedBlockModel implements BlockStateModel {
         }
 
         @Override
-        public TextureAtlasSprite particleIcon() {
-            return paint;
+        public Material.Baked particleMaterial() {
+            return new Material.Baked(paint, false);
+        }
+
+        @Override
+        public int materialFlags() {
+            return original.materialFlags();
         }
     }
 }

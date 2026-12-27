@@ -1,6 +1,7 @@
 package com.paintedvoid.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Transparency;
 import com.paintedvoid.PaintKeys;
 import com.paintedvoid.client.mixin.SpriteContentsAccessor;
 import java.util.*;
@@ -67,9 +68,9 @@ public final class ClientPaints {
     public static void tick(Minecraft client) {
         ticks++;
         animateLiquids(client);
-        if (chunksDirty && client.levelRenderer != null) {
+        if (chunksDirty && client.levelExtractor != null) {
             chunksDirty = false;
-            if (client.level != null) client.levelRenderer.allChanged();
+            if (client.level != null) client.levelExtractor.allChanged();
         }
     }
 
@@ -120,9 +121,9 @@ public final class ClientPaints {
         fillImage(key, base, shift);
         NativeImage[] old = acc.paintedvoid$getMipmaps();
         NativeImage[] levels = MipmapGenerator.generateMipLevels(
-                sprite.contents().name(), new NativeImage[]{base}, atlasMipLevel, MipmapStrategy.MEAN, 0f);
+                sprite.contents().name(), new NativeImage[]{base}, atlasMipLevel, MipmapStrategy.MEAN, 0f, Transparency.TRANSPARENT);
         for (int i = 1; i < old.length; i++) if (old[i] != base) old[i].close();
         acc.paintedvoid$setMipmaps(levels);
-        for (int level = 0; level < levels.length; level++) sprite.uploadFirstFrame(atlas.getTexture(), level);
+        for (int level = 0; level < levels.length; level++) sprite.uploadFirstFrame(atlas.getTexture().texture(), level);
     }
 }

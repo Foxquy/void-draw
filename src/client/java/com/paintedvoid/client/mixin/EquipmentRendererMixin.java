@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Worn armour is invisible until someone paints it, then it's drawn with the painting. */
 @Mixin(EquipmentLayerRenderer.class)
@@ -38,23 +38,34 @@ public class EquipmentRendererMixin {
     @Inject(method = RENDER, at = @At("HEAD"), cancellable = true)
     private void paintedvoid$hide(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model<?> model,
                                   Object renderState, ItemStack stack, PoseStack matrices, SubmitNodeCollector collector,
-                                  int light, @Nullable Identifier texture, int outline, int order, CallbackInfo ci) {
+                                  int light, @Nullable Identifier texture, int outline, int order, CallbackInfoReturnable<Integer> ci) {
         Identifier key = paintedvoid$key(type, asset);
         paintedvoid$painted = key != null;
-        if (key != null && ClientPaints.get(key) == null) ci.cancel();
+        if (key != null && ClientPaints.get(key) == null) ci.setReturnValue(order);
     }
 
     @Redirect(method = RENDER, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;armorCutoutNoCull(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/rendertype/RenderType;"))
     private RenderType paintedvoid$texture(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
+        return RenderTypes.armorCutoutNoCull(paintedvoid$painting(tex, type, asset));
+    }
+
+    /** Enchanted armour uses a second draw call with the shimmer built in. */
+    @Redirect(method = RENDER, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;armorCutoutNoCullGlint(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/rendertype/RenderType;"))
+    private RenderType paintedvoid$glintTexture(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
+        return RenderTypes.armorCutoutNoCullGlint(paintedvoid$painting(tex, type, asset));
+    }
+
+    private Identifier paintedvoid$painting(Identifier tex, EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
         Identifier key = paintedvoid$key(type, asset);
         Identifier painted = key == null ? null : ShapeTextures.armor(key, type == EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS);
-        return RenderTypes.armorCutoutNoCull(painted == null ? tex : painted);
+        return painted == null ? tex : painted;
     }
 
     /** Painted armour shows the painted colours, not tinted by leather dye. */
     @ModifyArg(method = RENDER, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"),
+            target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V"),
             index = 6)
     private int paintedvoid$noTint(int color) {
         return paintedvoid$painted ? -1 : color;

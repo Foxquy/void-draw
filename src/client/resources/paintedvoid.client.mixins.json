@@ -6,15 +6,14 @@
   "client": [
     "AtlasLoaderMixin",
     "BasicItemModelMixin",
-    "BedBlockEntityRendererMixin",
     "BlockEntityRenderDispatcherMixin",
     "BlockRenderManagerMixin",
     "DrawContextAccessor",
     "EquipmentRendererMixin",
     "PaintFlagBlockMixin",
     "PaintFlagItemMixin",
-    "RenderLayersMixin",
     "RenderPipelineAccessor",
+    "RenderPipelinesMixin",
     "ShieldModelRendererMixin",
     "SpriteAtlasTextureMixin",
     "SpriteContentsAccessor"

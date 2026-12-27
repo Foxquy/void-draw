@@ -1,9 +1,12 @@
 package com.paintedvoid.client;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,19 +19,22 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class SeeThrough {
     private SeeThrough() {}
 
-    /** While set, RenderLayersMixin hands back Minecraft's own layer for a block. */
-    public static final ThreadLocal<Boolean> VANILLA = ThreadLocal.withInitial(() -> false);
     private static final Map<Block, Boolean> CACHE = new ConcurrentHashMap<>();
 
-    public static boolean is(BlockState state) {
+    /** @param parts the block's own, unpainted model parts */
+    public static boolean is(BlockState state, List<BlockStateModelPart> parts) {
         return CACHE.computeIfAbsent(state.getBlock(), b -> {
             if (b instanceof LeavesBlock) return true; // solid with "fast" graphics, but still leaves
-            VANILLA.set(true);
-            try {
-                return ItemBlockRenderTypes.getChunkRenderType(state) != ChunkSectionLayer.SOLID;
-            } finally {
-                VANILLA.set(false);
+            for (BlockStateModelPart part : parts) {
+                if (hasHoles(part.getQuads(null))) return true;
+                for (Direction d : Direction.values()) if (hasHoles(part.getQuads(d))) return true;
             }
+            return false;
         });
+    }
+
+    private static boolean hasHoles(List<BakedQuad> quads) {
+        for (BakedQuad q : quads) if (q.materialInfo().layer() != ChunkSectionLayer.SOLID) return true;
+        return false;
     }
 }

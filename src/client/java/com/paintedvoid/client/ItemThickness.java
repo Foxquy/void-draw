@@ -6,7 +6,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 
@@ -33,6 +33,7 @@ public final class ItemThickness {
         if (front == null || back == null) return null;
 
         List<BakedQuad> out = new ArrayList<>();
+        BakedQuad.MaterialInfo material = Retexture.material(front, paint);
         out.add(Retexture.quad(front, paint, 0, 1));
         out.add(Retexture.quad(back, paint, 0, 1));
         int n = PaintKeys.SIZE;
@@ -40,10 +41,10 @@ public final class ItemThickness {
             for (int x = 0; x < n; x++) {
                 if (clear(px, x, y)) continue;
                 float x0 = x / 16f, x1 = (x + 1) / 16f, yt = 1 - y / 16f, yb = 1 - (y + 1) / 16f;
-                if (clear(px, x, y - 1)) wall(out, paint, x, y, x0, yt, Z0, x1, yt, Z0, x1, yt, Z1, x0, yt, Z1);
-                if (clear(px, x, y + 1)) wall(out, paint, x, y, x0, yb, Z0, x0, yb, Z1, x1, yb, Z1, x1, yb, Z0);
-                if (clear(px, x - 1, y)) wall(out, paint, x, y, x0, yb, Z0, x0, yt, Z0, x0, yt, Z1, x0, yb, Z1);
-                if (clear(px, x + 1, y)) wall(out, paint, x, y, x1, yb, Z0, x1, yb, Z1, x1, yt, Z1, x1, yt, Z0);
+                if (clear(px, x, y - 1)) wall(out, material, x, y, x0, yt, Z0, x1, yt, Z0, x1, yt, Z1, x0, yt, Z1);
+                if (clear(px, x, y + 1)) wall(out, material, x, y, x0, yb, Z0, x0, yb, Z1, x1, yb, Z1, x1, yb, Z0);
+                if (clear(px, x - 1, y)) wall(out, material, x, y, x0, yb, Z0, x0, yt, Z0, x0, yt, Z1, x0, yb, Z1);
+                if (clear(px, x + 1, y)) wall(out, material, x, y, x1, yb, Z0, x1, yb, Z1, x1, yt, Z1, x1, yt, Z0);
             }
         return out;
     }
@@ -54,7 +55,8 @@ public final class ItemThickness {
     }
 
     /** One side wall, coloured like its pixel. Added both ways round so it shows from either side. */
-    private static void wall(List<BakedQuad> out, TextureAtlasSprite s, int px, int py, float... v) {
+    private static void wall(List<BakedQuad> out, BakedQuad.MaterialInfo material, int px, int py, float... v) {
+        TextureAtlasSprite s = material.sprite();
         float u = s.getU((px + 0.5f) / 16f), w = s.getV((py + 0.5f) / 16f);
         for (int pass = 0; pass < 2; pass++) {
             Vector3f[] p = new Vector3f[4];
@@ -67,7 +69,7 @@ public final class ItemThickness {
             Vector3f b = new Vector3f(p[2]).sub(p[0]);
             Vector3f nrm = a.cross(b);
             Direction face = Direction.getApproximateNearest(nrm.x, nrm.y, nrm.z);
-            out.add(new BakedQuad(p[0], p[1], p[2], p[3], uv, uv, uv, uv, -1, face, s, true, 0));
+            out.add(new BakedQuad(p[0], p[1], p[2], p[3], uv, uv, uv, uv, face, material));
         }
     }
 

@@ -7,7 +7,8 @@ import com.paintedvoid.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,14 +16,13 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.data.AtlasIds;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockModelPart;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
 import java.util.ArrayDeque;
@@ -126,15 +126,15 @@ public class PaintScreen extends Screen {
                 copySprite(s, out, 0);
                 return out;
             }
-            List<BlockModelPart> parts = PaintedBlockModel.defaultParts(key);
+            List<BlockStateModelPart> parts = PaintedBlockModel.defaultParts(key);
             TextureAtlasSprite particle = null;
             TextureAtlasSprite[] perFace = new TextureAtlasSprite[6];
-            for (BlockModelPart p : parts) {
-                if (particle == null) particle = p.particleIcon();
+            for (BlockStateModelPart p : parts) {
+                if (particle == null) particle = p.particleMaterial().sprite();
                 for (Direction d : Direction.values()) {
-                    for (BakedQuad q : p.getQuads(d)) if (perFace[q.direction().ordinal()] == null) perFace[q.direction().ordinal()] = q.sprite();
+                    for (BakedQuad q : p.getQuads(d)) if (perFace[q.direction().ordinal()] == null) perFace[q.direction().ordinal()] = q.materialInfo().sprite();
                 }
-                for (BakedQuad q : p.getQuads(null)) if (perFace[q.direction().ordinal()] == null) perFace[q.direction().ordinal()] = q.sprite();
+                for (BakedQuad q : p.getQuads(null)) if (perFace[q.direction().ordinal()] == null) perFace[q.direction().ordinal()] = q.materialInfo().sprite();
             }
             if (particle == null) return null;
             for (int f = 0; f < faces; f++) {
@@ -155,9 +155,6 @@ public class PaintScreen extends Screen {
             String asset = key.getPath().substring("armor/".length());
             any = readInto(out, Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid/" + asset + ".png"), 0, 32)
                     | readInto(out, Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid_leggings/" + asset + ".png"), 32, 32);
-        } else if (PaintKeys.isBedKey(key)) {
-            var bed = (net.minecraft.world.level.block.BedBlock) net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(key);
-            any = readInto(out, Identifier.withDefaultNamespace("textures/entity/bed/" + bed.getColor().getSerializedName() + ".png"), 0, 64);
         } else {
             any = readInto(out, Identifier.withDefaultNamespace("textures/entity/shield_base_nopattern.png"), 0, 64);
         }
@@ -454,7 +451,7 @@ public class PaintScreen extends Screen {
 
     private void applyTool(int x, int y, boolean start, int button) {
         int here = pixels[off() + y * N + x];
-        if (button == 1) { setColor(here); return; } // right click = pick colour
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) { setColor(here); return; } // right click = pick colour
         switch (tool) {
             case BRUSH -> { if (start) { pushUndo(); remember(color); } plot(x, y, brushColor()); }
             case ERASER -> { if (start) pushUndo(); plot(x, y, 0); }
@@ -682,7 +679,7 @@ public class PaintScreen extends Screen {
     private void applyShapeTool(int[] hit, boolean start, int button) {
         ShapeModel.Face f = shape.faces.get(hit[2]);
         int here = pixels[hit[1] * shape.texW + hit[0]];
-        if (button == 1) { setColor(here); return; }
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) { setColor(here); return; }
         switch (tool) {
             case BRUSH -> { if (start) { pushUndo(); remember(color); } plotShape(hit[0], hit[1], f, brushColor()); }
             case ERASER -> { if (start) pushUndo(); plotShape(hit[0], hit[1], f, 0); }
@@ -691,7 +688,7 @@ public class PaintScreen extends Screen {
         }
     }
 
-    private void drawShape(GuiGraphics ctx, View view, boolean hover, int mouseX, int mouseY) {
+    private void drawShape(GuiGraphicsExtractor ctx, View view, boolean hover, int mouseX, int mouseY) {
         GuiQuads vc = new GuiQuads(new org.joml.Matrix3x2f(ctx.pose()));
         List<ShapeModel.Face> order = new ArrayList<>();
         for (ShapeModel.Face f : shape.faces) if (shows(f)) order.add(f);
@@ -765,7 +762,7 @@ public class PaintScreen extends Screen {
             pressX = mx;
             pressY = my;
             previewMoved = false;
-            if (hit != null && button == 0) {
+            if (hit != null && button == InputConstants.MOUSE_BUTTON_LEFT) {
                 dragging = 1;
                 applyShapeTool(hit, true, button);
             } else {
@@ -814,7 +811,7 @@ public class PaintScreen extends Screen {
         int button = event.button();
         if (dragging == 1 && shape != null) {
             int[] hit = pickShape(mainView(), mx, my);
-            if (hit != null && (tool == Tool.BRUSH || tool == Tool.ERASER) && button == 0) applyShapeTool(hit, false, button);
+            if (hit != null && (tool == Tool.BRUSH || tool == Tool.ERASER) && button == InputConstants.MOUSE_BUTTON_LEFT) applyShapeTool(hit, false, button);
             return true;
         }
         if (dragging == 6) {
@@ -827,7 +824,7 @@ public class PaintScreen extends Screen {
         }
         if (dragging == 1) {
             int[] c = canvasCell(mx, my);
-            if (c != null && (tool == Tool.BRUSH || tool == Tool.ERASER) && button == 0) applyTool(c[0], c[1], false, button);
+            if (c != null && (tool == Tool.BRUSH || tool == Tool.ERASER) && button == InputConstants.MOUSE_BUTTON_LEFT) applyTool(c[0], c[1], false, button);
             return true;
         }
         if (dragging == 4) {
@@ -846,7 +843,7 @@ public class PaintScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent event) {
         double mx = event.x(), my = event.y();
         int button = event.button();
-        if (dragging == 6 && !previewMoved && button == 1) {
+        if (dragging == 6 && !previewMoved && button == InputConstants.MOUSE_BUTTON_RIGHT) {
             int[] hit = pickShape(mainView(), mx, my);
             if (hit != null) applyShapeTool(hit, true, 1);
         }
@@ -861,33 +858,33 @@ public class PaintScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int keyCode = event.key(), modifiers = event.modifiers();
-        if (hexField.isFocused() && keyCode != GLFW.GLFW_KEY_ESCAPE) return super.keyPressed(event);
-        if (keyCode == GLFW.GLFW_KEY_Z && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) { undo(); return true; }
-        if (shape != null && !pieceTabs.isEmpty() && keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + pieceTabs.size()) {
-            selectPiece(keyCode - GLFW.GLFW_KEY_1 - 1);
+        if (hexField.isFocused() && keyCode != InputConstants.KEY_ESCAPE) return super.keyPressed(event);
+        if (keyCode == InputConstants.KEY_Z && (modifiers & InputConstants.MOD_CONTROL) != 0) { undo(); return true; }
+        if (shape != null && !pieceTabs.isEmpty() && keyCode >= InputConstants.KEY_1 && keyCode < InputConstants.KEY_1 + pieceTabs.size()) {
+            selectPiece(keyCode - InputConstants.KEY_1 - 1);
             return true;
         }
         if (shape != null) {
             switch (keyCode) {
-                case GLFW.GLFW_KEY_LEFT -> { sYaw -= 15; return true; }
-                case GLFW.GLFW_KEY_RIGHT -> { sYaw += 15; return true; }
-                case GLFW.GLFW_KEY_UP -> { sPitch = Math.clamp(sPitch - 15, -89f, 89f); return true; }
-                case GLFW.GLFW_KEY_DOWN -> { sPitch = Math.clamp(sPitch + 15, -89f, 89f); return true; }
+                case InputConstants.KEY_LEFT -> { sYaw -= 15; return true; }
+                case InputConstants.KEY_RIGHT -> { sYaw += 15; return true; }
+                case InputConstants.KEY_UP -> { sPitch = Math.clamp(sPitch - 15, -89f, 89f); return true; }
+                case InputConstants.KEY_DOWN -> { sPitch = Math.clamp(sPitch + 15, -89f, 89f); return true; }
                 default -> {}
             }
         }
-        if (faces > 1 && keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_6) {
-            selectFace(TAB_FACES[keyCode - GLFW.GLFW_KEY_1]);
+        if (faces > 1 && keyCode >= InputConstants.KEY_1 && keyCode <= InputConstants.KEY_6) {
+            selectFace(TAB_FACES[keyCode - InputConstants.KEY_1]);
             return true;
         }
         switch (keyCode) {
-            case GLFW.GLFW_KEY_B -> tool = Tool.BRUSH;
-            case GLFW.GLFW_KEY_E -> tool = Tool.ERASER;
-            case GLFW.GLFW_KEY_F -> tool = Tool.FILL;
-            case GLFW.GLFW_KEY_I -> tool = Tool.PICKER;
-            case GLFW.GLFW_KEY_M -> mirror = !mirror;
-            case GLFW.GLFW_KEY_T -> trace = reference != null && !trace;
-            case GLFW.GLFW_KEY_A -> { if (faces > 1) setAllFaces(!allFaces()); }
+            case InputConstants.KEY_B -> tool = Tool.BRUSH;
+            case InputConstants.KEY_E -> tool = Tool.ERASER;
+            case InputConstants.KEY_F -> tool = Tool.FILL;
+            case InputConstants.KEY_I -> tool = Tool.PICKER;
+            case InputConstants.KEY_M -> mirror = !mirror;
+            case InputConstants.KEY_T -> trace = reference != null && !trace;
+            case InputConstants.KEY_A -> { if (faces > 1) setAllFaces(!allFaces()); }
             default -> { return super.keyPressed(event); }
         }
         refreshButtons();
@@ -920,7 +917,7 @@ public class PaintScreen extends Screen {
         for (int i = 0; i < 4; i++) line(vc, c[i], c[(i + 1) % 4], w, color);
     }
 
-    private void drawCube(GuiGraphics ctx, int mouseX, int mouseY) {
+    private void drawCube(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
         GuiQuads vc = new GuiQuads(new org.joml.Matrix3x2f(ctx.pose()));
         // faint wireframe of the hidden edges, so a see-through block still shows its shape
         for (int f = 0; f < 6; f++) if (!faceVisible(f)) outline(vc, f, 1f, 0x40FFFFFF);
@@ -950,11 +947,12 @@ public class PaintScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
-        super.render(ctx, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor ctx) {
+        int mouseX = ctx.mouseX(), mouseY = ctx.mouseY();
+        super.extractRenderState(ctx);
         Component name = PaintKeys.displayName(key);
-        ctx.drawCenteredString(font, Component.literal("Paint: ").append(name.copy().withStyle(ChatFormatting.YELLOW)), width / 2, 8, 0xFFFFFFFF);
-        ctx.drawCenteredString(font, Component.literal("Every " + name.getString() + " in the world will look like this - forever.")
+        ctx.centeredText(font, Component.literal("Paint: ").append(name.copy().withStyle(ChatFormatting.YELLOW)), width / 2, 8, 0xFFFFFFFF);
+        ctx.centeredText(font, Component.literal("Every " + name.getString() + " in the world will look like this - forever.")
                 .withStyle(ChatFormatting.GRAY), width / 2, 18, 0xFFFFFFFF);
 
         // which face tab is active
@@ -965,7 +963,7 @@ public class PaintScreen extends Screen {
                 if (linked[f]) {
                     Button t = tabs[i];
                     int col = all ? 0xFF55FF55 : f == face ? 0xFFFFFF00 : 0xFF55DDFF;
-                    ctx.renderOutline(t.getX() - 1, t.getY() - 1, t.getWidth() + 2, t.getHeight() + 2, col);
+                    ctx.outline(t.getX() - 1, t.getY() - 1, t.getWidth() + 2, t.getHeight() + 2, col);
                 }
             }
         }
@@ -973,7 +971,7 @@ public class PaintScreen extends Screen {
         for (int i = 0; i < pieceTabs.size(); i++) {
             if (i - 1 == piece) {
                 Button t = pieceTabs.get(i);
-                ctx.renderOutline(t.getX() - 1, t.getY() - 1, t.getWidth() + 2, t.getHeight() + 2, 0xFFFFFF00);
+                ctx.outline(t.getX() - 1, t.getY() - 1, t.getWidth() + 2, t.getHeight() + 2, 0xFFFFFF00);
             }
         }
 
@@ -1010,7 +1008,7 @@ public class PaintScreen extends Screen {
         int[] hoverCell = canvasCell(mouseX, mouseY);
         if (hoverCell != null) {
             int hx = canvasX + hoverCell[0] * cell, hy = canvasY + hoverCell[1] * cell, s = cell * (tool == Tool.BRUSH || tool == Tool.ERASER ? brushSize : 1);
-            ctx.renderOutline(hx, hy, s, s, 0xFFFFFF00);
+            ctx.outline(hx, hy, s, s, 0xFFFFFF00);
         }
         }
 
@@ -1021,7 +1019,7 @@ public class PaintScreen extends Screen {
             ctx.fillGradient(pickX + i, pickY, pickX + i + 1, pickY + pickSize, top, 0xFF000000);
         }
         int cx = pickX + Math.round(sat * (pickSize - 1)), cy = pickY + Math.round((1 - val) * (pickSize - 1));
-        ctx.renderOutline(cx - 2, cy - 2, 5, 5, val > 0.5f ? 0xFF000000 : 0xFFFFFFFF);
+        ctx.outline(cx - 2, cy - 2, 5, 5, val > 0.5f ? 0xFF000000 : 0xFFFFFFFF);
         // hue bar
         for (int i = 0; i < pickSize; i++) {
             ctx.fill(pickX + i, hueY, pickX + i + 1, hueY + 8, 0xFF000000 | (Color.HSBtoRGB(i / (float) pickSize, 1f, 1f) & 0xFFFFFF));
@@ -1040,7 +1038,7 @@ public class PaintScreen extends Screen {
             }
             int ax = pickX + Math.round(opacity * (pickSize - 1));
             ctx.fill(ax - 1, alphaY - 1, ax + 1, alphaY + 9, 0xFFFFFFFF);
-            ctx.drawString(font, Math.round(opacity * 100) + "%", pickX + pickSize + 3, alphaY, 0xFFAAAAAA, false);
+            ctx.text(font, Math.round(opacity * 100) + "%", pickX + pickSize + 3, alphaY, 0xFFAAAAAA, false);
         }
         // current colour swatch
         int swY = hueY + 13 + extra;
@@ -1056,7 +1054,7 @@ public class PaintScreen extends Screen {
             ctx.fill(x, y, x + sw, y + sw, PALETTE[i]);
         }
         int ry = palY + 4 * (sw + 1) + 12;
-        if (!RECENT.isEmpty()) ctx.drawString(font, "Recent", pickX, ry - 10, 0xFFAAAAAA, false);
+        if (!RECENT.isEmpty()) ctx.text(font, "Recent", pickX, ry - 10, 0xFFAAAAAA, false);
         for (int i = 0; i < RECENT.size(); i++) {
             int x = pickX + (i % 6) * (sw + 1), y = ry + (i / 6) * (sw + 1);
             ctx.fill(x, y, x + sw, y + sw, RECENT.get(i));
@@ -1064,32 +1062,32 @@ public class PaintScreen extends Screen {
 
         // preview column
         if (shape != null) {
-            ctx.drawString(font, "Other side", prevX, canvasY, 0xFFAAAAAA, false);
+            ctx.text(font, "Other side", prevX, canvasY, 0xFFAAAAAA, false);
             ctx.fill(prevX, prevY, prevX + prevSize, prevY + prevSize, 0x40000000);
             drawShape(ctx, new View(prevX, prevY, prevSize, sYaw + 180, sPitch, shapeBounds()), false, mouseX, mouseY);
             int ty = prevY + prevSize + 3;
             String[] help = {"Click the model", "to paint on it.", "Drag empty space", "or right-drag", "to spin it."};
             for (int i = 0; i < help.length && ty + i * 9 + 9 <= doneBtn.getY(); i++)
-                ctx.drawString(font, help[i], prevX, ty + i * 9, i < 2 ? 0xFFFFFF55 : 0xFF777777, false);
+                ctx.text(font, help[i], prevX, ty + i * 9, i < 2 ? 0xFFFFFF55 : 0xFF777777, false);
         } else if (faces > 1) {
-            ctx.drawString(font, "3D preview", prevX, canvasY, 0xFFAAAAAA, false);
+            ctx.text(font, "3D preview", prevX, canvasY, 0xFFAAAAAA, false);
             ctx.fill(prevX, prevY, prevX + prevSize, prevY + prevSize, 0x40000000);
             drawCube(ctx, mouseX, mouseY);
             int ty = prevY + prevSize + 3;
             String editing = allFaces() ? "Editing: all faces" : "Editing: " + linkedNames();
             int ly = ty;
             for (var line : font.split(Component.literal(editing), Math.max(60, width - prevX - 4))) {
-                ctx.drawString(font, line, prevX, ly, allFaces() ? 0xFF55FF55 : 0xFFFFFF55, false);
+                ctx.text(font, line, prevX, ly, allFaces() ? 0xFF55FF55 : 0xFFFFFF55, false);
                 ly += 9;
             }
             String[] help = {"Drag to spin,", "click a face to edit,", "shift-click for several"};
             for (int i = 0; i < help.length && ly + 2 + i * 9 + 9 <= doneBtn.getY(); i++)
-                ctx.drawString(font, help[i], prevX, ly + 2 + i * 9, 0xFF777777, false);
+                ctx.text(font, help[i], prevX, ly + 2 + i * 9, 0xFF777777, false);
             int hf = dragging == 0 && inPreview(mouseX, mouseY) ? faceAt(mouseX, mouseY) : -1;
             if (hf >= 0) ctx.setTooltipForNextFrame(font, Component.literal(PaintKeys.FACE_NAMES[hf] + " face"), mouseX, mouseY);
         } else {
             // tiled preview (3x3) so you can see how it repeats
-            ctx.drawString(font, "Preview", prevX, canvasY, 0xFFAAAAAA, false);
+            ctx.text(font, "Preview", prevX, canvasY, 0xFFAAAAAA, false);
             int pv = 2, tile = N * pv;
             ctx.fill(prevX - 1, prevY - 1, prevX + tile * 3 + 1, prevY + tile * 3 + 1, 0xFF000000);
             if (liquid) {
@@ -1110,14 +1108,14 @@ public class PaintScreen extends Screen {
 
         if (liquid) {
             int ty = prevY + tile3() + 6;
-            ctx.drawString(font, "Drag the bar under", prevX, ty, 0xFF777777, false);
-            ctx.drawString(font, "the colours to set", prevX, ty + 10, 0xFF777777, false);
-            ctx.drawString(font, "how see-through", prevX, ty + 20, 0xFF777777, false);
-            ctx.drawString(font, "it is", prevX, ty + 30, 0xFF777777, false);
+            ctx.text(font, "Drag the bar under", prevX, ty, 0xFF777777, false);
+            ctx.text(font, "the colours to set", prevX, ty + 10, 0xFF777777, false);
+            ctx.text(font, "how see-through", prevX, ty + 20, 0xFF777777, false);
+            ctx.text(font, "it is", prevX, ty + 30, 0xFF777777, false);
         }
         int used = Math.max(canvasY + cell * N + 2, palY + 6 * 13 + 14);
         if (used < height - 11)
-            ctx.drawCenteredString(font, Component.literal(shape != null
+            ctx.centeredText(font, Component.literal(shape != null
                     ? (pieceTabs.isEmpty() ? "Right-click = pick colour  |  arrow keys = turn"
                     : "Right-click = pick colour  |  keys 1-5 = pieces  |  arrow keys = turn")
                     : faces > 1
@@ -1197,7 +1195,7 @@ public class PaintScreen extends Screen {
         brushSize = 3;
         int[] before = pixels.clone();
         double mx = viewX + viewSize / 2.0, my = viewY + viewSize / 2.0;
-        var click = new MouseButtonEvent(mx, my, new MouseButtonInfo(0, 0));
+        var click = new MouseButtonEvent(mx, my, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
         mouseClicked(click, false);
         mouseReleased(click);
         int changed = 0;
