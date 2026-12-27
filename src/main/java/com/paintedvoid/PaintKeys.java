@@ -126,22 +126,30 @@ public final class PaintKeys {
         return Identifier.fromNamespaceAndPath(PaintedVoid.MOD_ID, "paint/" + key.getNamespace() + "/" + key.getPath());
     }
 
+
     /** All keys that can ever be painted, in a stable order. */
     public static Set<Identifier> allKeys() {
         Set<Identifier> keys = new LinkedHashSet<>();
+
         for (Block b : BuiltInRegistries.BLOCK) {
-            if (!b.defaultBlockState().isAir()) keys.add(of(b));
+            if (!b.defaultBlockState().isAir()) {
+                keys.add(of(b));
+            }
         }
+
         for (Item i : BuiltInRegistries.ITEM) {
             Identifier k = of(i);
-            if (k != null) keys.add(k);
+            if (k != null) {
+                keys.add(k);
+            }
         }
-        for (Item i : BuiltInRegistries.ITEM) {
-            Identifier k = armorOf(i.getDefaultInstance());
-            if (k != null) keys.add(k);
-        }
+
+        // Do not call i.getDefaultInstance() here.
+        // ItemStack components may not be bound during resource loading.
+
         return keys;
     }
+
 
     /** Human readable name for the paint screen. */
     public static net.minecraft.network.chat.Component displayName(Identifier key) {

@@ -28,21 +28,39 @@ public class EquipmentRendererMixin {
     /** Set at the start of each render call (render thread only): is this painted body armour? */
     private boolean paintedvoid$painted;
 
-    private static final String RENDER = "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V";
+   
+    private static final String RENDER = "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I";
+
 
     private static Identifier paintedvoid$key(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset) {
         if (type != EquipmentClientInfo.LayerType.HUMANOID && type != EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS) return null;
         return PaintKeys.armor(asset);
     }
 
-    @Inject(method = RENDER, at = @At("HEAD"), cancellable = true)
-    private void paintedvoid$hide(EquipmentClientInfo.LayerType type, ResourceKey<EquipmentAsset> asset, Model<?> model,
-                                  Object renderState, ItemStack stack, PoseStack matrices, SubmitNodeCollector collector,
-                                  int light, @Nullable Identifier texture, int outline, int order, CallbackInfoReturnable<Integer> ci) {
+    
+        @Inject(method = RENDER, at = @At("HEAD"), cancellable = true)
+    private void paintedvoid$hide(
+            EquipmentClientInfo.LayerType type,
+            ResourceKey<EquipmentAsset> asset,
+            Model<?> model,
+            Object renderState,
+            ItemStack stack,
+            PoseStack matrices,
+            SubmitNodeCollector collector,
+            int light,
+            @Nullable Identifier texture,
+            int outline,
+            int order,
+            CallbackInfoReturnable<Integer> ci
+    ) {
         Identifier key = paintedvoid$key(type, asset);
         paintedvoid$painted = key != null;
-        if (key != null && ClientPaints.get(key) == null) ci.setReturnValue(order);
+
+        if (key != null && ClientPaints.get(key) == null) {
+            ci.setReturnValue(order);
+        }
     }
+
 
     @Redirect(method = RENDER, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/rendertype/RenderTypes;armorCutoutNoCull(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/renderer/rendertype/RenderType;"))

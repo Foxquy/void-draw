@@ -2,8 +2,10 @@ package com.paintedvoid.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Transparency;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.paintedvoid.PaintKeys;
 import com.paintedvoid.client.mixin.SpriteContentsAccessor;
+import com.paintedvoid.client.mixin.TextureAtlasSpriteAccessor;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
@@ -12,6 +14,7 @@ import net.minecraft.client.renderer.texture.MipmapStrategy;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -113,7 +116,7 @@ public final class ClientPaints {
 
     private static void upload(Identifier key, int shift) {
         Minecraft mc = Minecraft.getInstance();
-        TextureAtlas atlas = (TextureAtlas) mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
+        TextureAtlas atlas = mc.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
         TextureAtlasSprite sprite = atlas.getSprite(PaintKeys.spriteId(key));
         if (sprite == null || !sprite.contents().name().equals(PaintKeys.spriteId(key))) return;
         SpriteContentsAccessor acc = (SpriteContentsAccessor) sprite.contents();
@@ -124,6 +127,22 @@ public final class ClientPaints {
                 sprite.contents().name(), new NativeImage[]{base}, atlasMipLevel, MipmapStrategy.MEAN, 0f, Transparency.TRANSPARENT);
         for (int i = 1; i < old.length; i++) if (old[i] != base) old[i].close();
         acc.paintedvoid$setMipmaps(levels);
-        for (int level = 0; level < levels.length; level++) sprite.uploadFirstFrame(atlas.getTexture().texture(), level);
+        for (int level = 0; level < levels.length; level++) write(atlas, sprite, levels[level], level);
+    }
+
+    /**
+     * Copy one mip level to the sprite's place in the atlas. The atlas leaves a border round every sprite,
+     * filled with the sprite's own edge pixels so neighbours don't bleed in, so that is filled in too.
+     */
+    private static void write(TextureAtlas atlas, TextureAtlasSprite sprite, NativeImage img, int level) {
+        int border = ((TextureAtlasSpriteAccessor) sprite).paintedvoid$getPadding() >> level;
+        int w = img.getWidth(), h = img.getHeight();
+        try (NativeImage out = new NativeImage(w + 2 * border, h + 2 * border, false)) {
+            for (int y = 0; y < out.getHeight(); y++)
+                for (int x = 0; x < out.getWidth(); x++)
+                    out.setPixel(x, y, img.getPixel(Math.clamp(x - border, 0, w - 1), Math.clamp(y - border, 0, h - 1)));
+            out.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), atlas.getTexture().texture(),
+                    level, 0, sprite.getX() >> level, sprite.getY() >> level);
+        }
     }
 }

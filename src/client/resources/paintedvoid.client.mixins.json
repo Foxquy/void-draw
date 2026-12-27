@@ -16,7 +16,8 @@
     "RenderPipelinesMixin",
     "ShieldModelRendererMixin",
     "SpriteAtlasTextureMixin",
-    "SpriteContentsAccessor"
+    "SpriteContentsAccessor",
+    "TextureAtlasSpriteAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
