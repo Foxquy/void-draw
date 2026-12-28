@@ -111,8 +111,8 @@ final class ShapeView {
 
     /** Turns to look straight at one face of a block. */
     void faceStraight(int tile) {
-        yaw = STRAIGHT_AT[tile][0];
-        pitch = STRAIGHT_AT[tile][1];
+        yaw = STRAIGHT_AT[tile % 6][0];
+        pitch = STRAIGHT_AT[tile % 6][1];
         resetZoom();
     }
 

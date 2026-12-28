@@ -23,7 +23,7 @@ public class PaintedVoidClient implements ClientModInitializer {
             var key = PaintKeys.of(c.state().getBlock());
             TextureAtlasSprite paint = c.baker().materials()
                     .get(new Material(PaintKeys.spriteId(key)), () -> "paintedvoid").sprite();
-            return new PaintedBlockModel(model, c.state().getBlock(), paint);
+            return new PaintedBlockModel(model, c.state(), paint);
         }));
 
         paintedFluid(PaintKeys.of(Blocks.WATER), Fluids.WATER);

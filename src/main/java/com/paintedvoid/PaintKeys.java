@@ -7,6 +7,10 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * Every paintable "thing" has a key. Blocks use their own id (wall variants share the id of
@@ -69,12 +73,41 @@ public final class PaintKeys {
         return armor(eq.assetId().get());
     }
 
-    /** Blocks get one painting per face; items and fluids get a single painting. */
+    /**
+     * Blocks get one painting per face; items and fluids get a single painting. Doors, beds and tall plants are
+     * two blocks, so they get twelve: 0 to 5 are the lower half (or the foot), 6 to 11 the upper half (or the head).
+     */
     public static int faces(Identifier key) {
         if (isShapeKey(key)) return 1;
         if (isItemKey(key)) return 1;
         if (isLiquid(key)) return 1;
-        return 6;
+        return 6 * halves(key);
+    }
+
+    /** How many blocks this is made of: 2 for doors, beds and tall plants, otherwise 1. */
+    public static int halves(Identifier key) {
+        if (isShapeKey(key) || isItemKey(key)) return 1;
+        BlockState s = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState();
+        return s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || s.hasProperty(BlockStateProperties.BED_PART) ? 2 : 1;
+    }
+
+    /** Which half a block in the world is: 1 for the top of a door or plant and the head of a bed, otherwise 0. */
+    public static int half(BlockState s) {
+        if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return s.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER ? 1 : 0;
+        if (s.hasProperty(BlockStateProperties.BED_PART)) return s.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD ? 1 : 0;
+        return 0;
+    }
+
+    /** The same block, but the given half of it. */
+    public static BlockState withHalf(BlockState s, int half) {
+        if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return s.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, half == 1 ? DoubleBlockHalf.UPPER : DoubleBlockHalf.LOWER);
+        if (s.hasProperty(BlockStateProperties.BED_PART)) return s.setValue(BlockStateProperties.BED_PART, half == 1 ? BedPart.HEAD : BedPart.FOOT);
+        return s;
+    }
+
+    public static String halfName(Identifier key, int half) {
+        boolean bed = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState().hasProperty(BlockStateProperties.BED_PART);
+        return half == 1 ? bed ? "Head" : "Upper" : bed ? "Foot" : "Lower";
     }
 
     /** Water, lava and any modded liquid block. */
@@ -87,9 +120,9 @@ public final class PaintKeys {
         return faces(key) * PIXELS;
     }
 
-    /** Six faces are stored as a 3x2 grid of 16x16 tiles (in the atlas and in saved PNGs). */
+    /** Six faces are stored as a 3x2 grid of 16x16 tiles (in the atlas and in saved PNGs), with an upper half in two more rows under it. */
     public static int imageWidth(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 3; }
-    public static int imageHeight(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 2; }
+    public static int imageHeight(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * faces(key) / 3; }
 
     public static int tileX(int face) { return (face % 3) * SIZE; }
     public static int tileY(int face) { return (face / 3) * SIZE; }
@@ -127,7 +160,17 @@ public final class PaintKeys {
     }
 
 
-    /** All keys that can ever be painted, in a stable order. */
+    /** Every kind of armour that can be worn. Only works once a world is loaded: items don't know this before that. */
+    public static Set<Identifier> armorKeys() {
+        Set<Identifier> keys = new LinkedHashSet<>();
+        for (Item i : BuiltInRegistries.ITEM) {
+            Identifier k = i == Items.AIR ? null : armorOf(i.getDefaultInstance());
+            if (k != null) keys.add(k);
+        }
+        return keys;
+    }
+
+    /** All blocks and items that can ever be painted, in a stable order. Worn armour is separate, see armorKeys. */
     public static Set<Identifier> allKeys() {
         Set<Identifier> keys = new LinkedHashSet<>();
 

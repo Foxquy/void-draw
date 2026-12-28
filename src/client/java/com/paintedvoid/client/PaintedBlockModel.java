@@ -33,15 +33,18 @@ public final class PaintedBlockModel implements BlockStateModel {
     private final Block block;
     private final Identifier key;
     private final int faces;
+    /** Doors, beds and tall plants: which half this is. */
+    private final int half;
     private final TextureAtlasSprite paint;
     private final Map<BlockStateModelPart, BlockStateModelPart> parts = new ConcurrentHashMap<>();
     private volatile Map<TextureAtlasSprite, EnumSet<Direction>> defaultFaces;
 
-    public PaintedBlockModel(BlockStateModel wrapped, Block block, TextureAtlasSprite paint) {
+    public PaintedBlockModel(BlockStateModel wrapped, BlockState state, TextureAtlasSprite paint) {
         this.wrapped = wrapped;
-        this.block = block;
+        this.block = state.getBlock();
         this.key = PaintKeys.of(block);
         this.faces = PaintKeys.faces(key);
+        this.half = PaintKeys.halves(key) == 2 ? PaintKeys.half(state) : 0;
         this.paint = paint;
     }
 
@@ -49,7 +52,12 @@ public final class PaintedBlockModel implements BlockStateModel {
 
     /** The unpainted model of the block's default state, e.g. an upright log or a north-facing furnace. */
     public static List<BlockStateModelPart> defaultParts(Identifier key) {
-        BlockState state = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState();
+        return defaultParts(key, PaintKeys.half(BuiltInRegistries.BLOCK.getValue(key).defaultBlockState()));
+    }
+
+    /** The same, for one half of a door, bed or tall plant. */
+    static List<BlockStateModelPart> defaultParts(Identifier key, int half) {
+        BlockState state = PaintKeys.withHalf(BuiltInRegistries.BLOCK.getValue(key).defaultBlockState(), half);
         BlockStateModel m = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
         if (m instanceof PaintedBlockModel pm) m = pm.wrapped;
         List<BlockStateModelPart> out = new ArrayList<>();
@@ -75,13 +83,13 @@ public final class PaintedBlockModel implements BlockStateModel {
         return out;
     }
 
-    /** Which faces each vanilla texture sits on in the default state. */
+    /** Which faces each vanilla texture sits on in the default state (of this half). */
     private Map<TextureAtlasSprite, EnumSet<Direction>> defaultFaces() {
         Map<TextureAtlasSprite, EnumSet<Direction>> m = defaultFaces;
         if (m == null) {
             m = new HashMap<>();
             try {
-                for (BlockStateModelPart p : defaultParts(key))
+                for (BlockStateModelPart p : defaultParts(key, half))
                     for (BakedQuad q : allQuads(p))
                         m.computeIfAbsent(q.materialInfo().sprite(), s -> EnumSet.noneOf(Direction.class)).add(q.direction());
             } catch (Exception ignored) {}
@@ -95,6 +103,10 @@ public final class PaintedBlockModel implements BlockStateModel {
      * its painted top on the end, and a furnace's painted front turns with the furnace.
      */
     int faceOf(BakedQuad q) {
+        return half * 6 + sideOf(q);
+    }
+
+    private int sideOf(BakedQuad q) {
         Direction d = q.direction();
         EnumSet<Direction> set = defaultFaces().get(q.materialInfo().sprite());
         if (set == null || set.isEmpty() || set.contains(d)) return d.ordinal();

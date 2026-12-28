@@ -26,9 +26,7 @@ import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.level.block.state.properties.WallSide;
 
@@ -41,15 +39,21 @@ final class BlockShape {
     /** Same shading Minecraft uses on each side of a block, in Direction order. */
     private static final float[] SHADE = {0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f};
 
-    private final ShapeModel shape = new ShapeModel(N * 3, N * 2, true, "Block");
+    private final ShapeModel shape;
+    private final int faces;
     /** Which pixels of the shape's "look" are filled in, and the first texture found on each face of the painting. */
-    private final boolean[] looked = new boolean[6 * PaintKeys.PIXELS];
-    private final TextureAtlasSprite[] first = new TextureAtlasSprite[6];
+    private final boolean[] looked;
+    private final TextureAtlasSprite[] first;
 
-    private BlockShape() {}
+    private BlockShape(Identifier key) {
+        faces = PaintKeys.faces(key);
+        shape = new ShapeModel(PaintKeys.imageWidth(key), PaintKeys.imageHeight(key), true, "Block");
+        looked = new boolean[faces * PaintKeys.PIXELS];
+        first = new TextureAtlasSprite[faces];
+    }
 
     static ShapeModel of(Identifier key) {
-        BlockShape b = new BlockShape();
+        BlockShape b = new BlockShape(key);
         try {
             b.build(key);
         } catch (Exception e) {
@@ -66,15 +70,15 @@ final class BlockShape {
         List<BlockStateModelPart> normal = PaintedBlockModel.defaultParts(key);
         shape.seeThrough = SeeThrough.is(state, normal);
         state = joined(state);
-        shape.look = new int[6 * PaintKeys.PIXELS];
-        // doors, beds and tall plants are two blocks that share one painting: show both
-        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
-            add(state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER), 0, 0, 0);
-            add(state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER), 0, N, 0);
-        } else if (state.hasProperty(BlockStateProperties.BED_PART) && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
-            Direction head = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
-            add(state.setValue(BlockStateProperties.BED_PART, BedPart.FOOT), 0, 0, 0);
-            add(state.setValue(BlockStateProperties.BED_PART, BedPart.HEAD), head.getStepX() * N, 0, head.getStepZ() * N);
+        shape.look = new int[faces * PaintKeys.PIXELS];
+        if (PaintKeys.halves(key) == 2) {
+            // doors, beds and tall plants are two blocks: the head of a bed is in front of the foot, the rest goes upwards
+            boolean bed = state.hasProperty(BlockStateProperties.BED_PART) && state.hasProperty(BlockStateProperties.HORIZONTAL_FACING);
+            Direction to = bed ? state.getValue(BlockStateProperties.HORIZONTAL_FACING) : Direction.UP;
+            // pitcher crops only have an upper half once they've grown
+            if (state.hasProperty(BlockStateProperties.AGE_4)) state = state.setValue(BlockStateProperties.AGE_4, 4);
+            add(PaintKeys.withHalf(state, 0), 0, 0, 0);
+            add(PaintKeys.withHalf(state, 1), to.getStepX() * N, to.getStepY() * N, to.getStepZ() * N);
         } else {
             add(state, 0, 0, 0);
         }
@@ -149,9 +153,11 @@ final class BlockShape {
                 {{n, 0, n}, {0, 0, n}, {0, 0, 0}, {n, 0, 0}}, {{n, n, 0}, {0, n, 0}, {0, n, n}, {n, n, n}},
                 {{0, n, 0}, {n, n, 0}, {n, 0, 0}, {0, 0, 0}}, {{n, n, n}, {0, n, n}, {0, 0, n}, {n, 0, n}},
                 {{0, n, n}, {0, n, 0}, {0, 0, 0}, {0, 0, n}}, {{n, n, 0}, {n, n, n}, {n, 0, n}, {n, 0, 0}}};
-        for (int f = 0; f < 6; f++) {
-            int u = PaintKeys.tileX(f), v = PaintKeys.tileY(f);
-            shape.faces.add(new Face(corners[f], u, v, u + N, v + N, 0, f, SHADE[f], ShapeModel.normal(corners[f])));
+        for (int f = 0; f < faces; f++) {
+            int u = PaintKeys.tileX(f), v = PaintKeys.tileY(f), up = f / 6 * N; // an upper half goes on top
+            float[][] c = new float[4][];
+            for (int i = 0; i < 4; i++) c[i] = new float[]{corners[f % 6][i][0], corners[f % 6][i][1] + up, corners[f % 6][i][2]};
+            shape.faces.add(new Face(c, u, v, u + N, v + N, 0, f, SHADE[f % 6], ShapeModel.normal(c)));
         }
         shape.seeThrough = false;
     }
@@ -235,7 +241,7 @@ final class BlockShape {
             boolean[] open = ShapeView.reachable(shape), needed = everSeen(key), todo = new boolean[pixels.length];
             boolean solidIcon = hasSolidIcon(BuiltInRegistries.BLOCK.getValue(key));
             for (int i = 0; i < todo.length; i++) todo[i] = !open[i] && (needed[i] || solidIcon) && (pixels[i] >>> 24) == 0;
-            for (int f = 0; f < 6; f++) {
+            for (int f = 0; f < pixels.length / PaintKeys.PIXELS; f++) {
                 // the way of copying that covers the most, again and again until there's nothing left to copy
                 for (int way = bestCopy(f, pixels, open, todo); way >= 0; way = bestCopy(f, pixels, open, todo))
                     for (int i = 0; i < PaintKeys.PIXELS; i++) {
@@ -259,14 +265,15 @@ final class BlockShape {
             case 1 -> f * PaintKeys.PIXELS + (N - 1 - y) * N + x;
             case 2 -> f * PaintKeys.PIXELS + (N - 1 - y) * N + N - 1 - x;
             case 3 -> (f ^ 1) * PaintKeys.PIXELS + i; // the opposite face
-            default -> (way - 4) * PaintKeys.PIXELS + i;
+            case 10 -> (f + 6) % 12 * PaintKeys.PIXELS + i; // the other half of a door, bed or tall plant
+            default -> (f / 6 * 6 + way - 4) * PaintKeys.PIXELS + i;
         };
     }
 
     /** The way that covers most of what's still to do; if they're equal, the same face, then the face with the most paint. */
     private static int bestCopy(int f, int[] pixels, boolean[] open, boolean[] todo) {
         int best = -1, most = 0;
-        for (int way = 0; way < 10; way++) {
+        for (int way = 0; way < (pixels.length > 6 * PaintKeys.PIXELS ? 11 : 10); way++) {
             int covered = 0, painted = 0;
             for (int i = 0; i < PaintKeys.PIXELS; i++) {
                 int from = copyFrom(f, i, way);
@@ -301,14 +308,15 @@ final class BlockShape {
 
     /** Which pixels of the painting can show on the block at all, whichever way it's placed or joined up. */
     static boolean[] everSeen(Identifier key) {
-        boolean[] seen = new boolean[6 * PaintKeys.PIXELS];
+        boolean[] seen = new boolean[PaintKeys.pixels(key)];
         boolean any = false;
-        Set<Object> done = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<Set<Object>> doneByHalf = List.of(Collections.newSetFromMap(new IdentityHashMap<>()), Collections.newSetFromMap(new IdentityHashMap<>()));
         try {
             for (Block b : BuiltInRegistries.BLOCK) {
                 if (!PaintKeys.of(b).equals(key)) continue; // torches on walls share the painting of the ones on the floor
                 for (BlockState s : b.getStateDefinition().getPossibleStates()) {
                     PaintedBlockModel m = PaintedBlockModel.of(s);
+                    Set<Object> done = doneByHalf.get(PaintKeys.half(s));
                     if (m == null || !done.add(m.wrapped())) continue;
                     List<BlockStateModelPart> parts = new ArrayList<>();
                     for (int seed = 0; seed < 16; seed++) parts.addAll(m.normalParts(seed)); // all the random versions

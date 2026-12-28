@@ -65,7 +65,7 @@ public final class ShapeModel {
     /** Piece names for the tabs ("All" is added by the painter); a single piece means no tabs. */
     public final String[] pieces;
     public final List<Face> faces = new ArrayList<>();
-    /** Blocks: the painting is six 16x16 faces in a 3x2 grid, stored one face after the other. */
+    /** Blocks: the painting is 16x16 faces in rows of three, stored one face after the other. */
     public final boolean block;
     /** Whether you can see through the pixels that aren't painted (armour, leaves, glass, flowers). */
     boolean seeThrough = true;

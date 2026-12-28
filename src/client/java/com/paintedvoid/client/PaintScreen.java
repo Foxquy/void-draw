@@ -32,6 +32,7 @@ import java.util.List;
  * The pixel editor that opens when you break something nobody has painted yet.
  * Blocks, armour and shields are painted straight onto their 3D shape. Blocks have six faces, painted separately
  * or all at once, and can be painted on a flat canvas too. Items and liquids only have the flat canvas.
+ * Doors, beds and tall plants have two halves with six faces each. Linking faces works within a half.
  */
 public class PaintScreen extends Screen {
     private static final int N = PaintKeys.SIZE;
@@ -69,6 +70,7 @@ public class PaintScreen extends Screen {
     private boolean mirror, trace, submitted, confirming, paintedIn3D;
     /** Faces painted together: whatever you paint on the canvas goes on all of them. */
     private final boolean[] linked = {true, true, true, true, true, true};
+    private int half; // doors, beds and tall plants: the half being edited, 0 for the lower one or the foot
     private int face = 1; // the face on the flat canvas, or the one you last painted on in 3D (Direction ordinal)
     private int brushSize = 1;
     private float hue = 0.33f, sat = 0.6f, val = 0.7f;
@@ -85,7 +87,7 @@ public class PaintScreen extends Screen {
 
     private final List<Button> toolButtons = new ArrayList<>();
     private final Button[] tabs = new Button[6];
-    private Button mirrorBtn, traceBtn, sizeBtn, doneBtn, allBtn, fillBtn;
+    private Button mirrorBtn, traceBtn, sizeBtn, doneBtn, allBtn, fillBtn, halfBtn;
     private EditBox hexField;
     private boolean updatingHex;
 
@@ -147,7 +149,7 @@ public class PaintScreen extends Screen {
             any = readInto(out, Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid/" + asset + ".png"), 0, 32)
                     | readInto(out, Identifier.fromNamespaceAndPath(key.getNamespace(), "textures/entity/equipment/humanoid_leggings/" + asset + ".png"), 32, 32);
         } else {
-            any = readInto(out, Identifier.withDefaultNamespace("textures/entity/shield_base_nopattern.png"), 0, 64);
+            any = readInto(out, Identifier.withDefaultNamespace("textures/entity/shield/shield_base_nopattern.png"), 0, 64);
         }
         return any ? out : null;
     }
@@ -226,7 +228,10 @@ public class PaintScreen extends Screen {
                     .bounds(bx, by + 5 * step + 6, bw, bh).build());
             addRenderableWidget(Button.builder(Component.literal(flat ? "View: 2D [V]" : "View: 3D [V]"), b -> switchView())
                     .bounds(bx, tabY, bw, 16).build());
-            int tw = (viewW - 5 * 2) / 6;
+            int halfW = faces > 6 ? 36 : 0; // room for the button that switches halves
+            if (halfW > 0) halfBtn = addRenderableWidget(Button.builder(Component.empty(), b -> switchHalf())
+                    .bounds(viewX + viewW - halfW, tabY, halfW, 16).build());
+            int tw = (viewW - halfW - 5 * 2 - (halfW > 0 ? 4 : 0)) / 6;
             for (int i = 0; i < 6; i++) {
                 int f = TAB_FACES[i];
                 String label = tw >= 38 ? PaintKeys.FACE_NAMES[f] : tw >= 22 ? MID[f] : TINY[f];
@@ -275,6 +280,7 @@ public class PaintScreen extends Screen {
         if (allBtn != null) {
             allBtn.setMessage(allFaces() ? Component.literal("All faces: ON").withStyle(ChatFormatting.GREEN) : Component.literal("All faces: off"));
         }
+        if (halfBtn != null) halfBtn.setMessage(Component.literal(PaintKeys.halfName(key, half)));
         doneBtn.setMessage(confirming
                 ? Component.literal("Sure? Forever!").withStyle(ChatFormatting.GOLD)
                 : Component.literal("Done"));
@@ -303,6 +309,12 @@ public class PaintScreen extends Screen {
         rebuildWidgets();
     }
 
+    /** Which half the flat canvas shows, and the one "Fill face" fills. */
+    private void switchHalf() {
+        half = 1 - half;
+        refreshButtons();
+    }
+
     /** Click a face: edit just that one. Shift-click: add it to (or take it out of) the faces you're editing. */
     private void selectFace(int f) {
         if (minecraft.hasShiftDown()) { toggleFace(f); return; }
@@ -314,8 +326,10 @@ public class PaintScreen extends Screen {
     }
 
     /** Painting on a face in 3D makes it the one being edited. Linked faces stay linked to each other. */
-    private void workOn(int f) {
-        if (f == face) return;
+    private void workOn(int tile) {
+        int f = tile % 6;
+        if (tile == half * 6 + face) return;
+        half = tile / 6;
         if (linkedCount() == 1) {
             Arrays.fill(linked, false);
             linked[f] = true;
@@ -359,7 +373,8 @@ public class PaintScreen extends Screen {
 
     private void syncAll() {
         if (faces == 1 || !linked[face]) return;
-        for (int f = 0; f < faces; f++) if (f != face && linked[f]) System.arraycopy(pixels, face * P, pixels, f * P, P);
+        for (int f = 0; f < faces; f++)
+            if (f % 6 != face && linked[f % 6]) System.arraycopy(pixels, (f / 6 * 6 + face) * P, pixels, f * P, P);
     }
 
     /** "Top + North" etc. */
@@ -372,13 +387,16 @@ public class PaintScreen extends Screen {
 
     /** The colour each face is outlined in: the one being edited, the ones linked together, and the rest. */
     private int[] faceColors(int all, int rest) {
-        int[] out = new int[6];
-        for (int f = 0; f < 6; f++) out[f] = allFaces() ? all : f == face ? 0xC0FFFF00 : linked[f] && linkedCount() > 1 ? 0xC055DDFF : rest;
+        int[] out = new int[faces];
+        for (int i = 0; i < faces; i++) {
+            int f = i % 6;
+            out[i] = allFaces() ? all : i / 6 != half ? rest : f == face ? 0xC0FFFF00 : linked[f] && linkedCount() > 1 ? 0xC055DDFF : rest;
+        }
         return out;
     }
 
     private int off() {
-        return face * P;
+        return (half * 6 + face) * P;
     }
 
     // ------------------------------------------------------------------ colour
@@ -448,7 +466,7 @@ public class PaintScreen extends Screen {
         pushUndo();
         boolean[] all = new boolean[pixels.length];
         if (faces > 1) {
-            Arrays.fill(all, off(), off() + P, true);
+            Arrays.fill(all, allFaces() ? 0 : off(), allFaces() ? all.length : off() + P, true);
             addLinked(all);
         } else if (shape != null) {
             all = shape.used(piece);
@@ -518,13 +536,14 @@ public class PaintScreen extends Screen {
         }
     }
 
-    /** Pixels on a linked face are painted on all the other linked faces too. */
+    /** Pixels on a linked face are painted on all the other linked faces of the same half too. */
     private void addLinked(boolean[] out) {
-        for (int i = 0; i < P; i++) {
-            boolean any = false;
-            for (int f = 0; f < 6; f++) any |= linked[f] && out[f * P + i];
-            for (int f = 0; f < 6; f++) out[f * P + i] |= linked[f] && any;
-        }
+        for (int from = 0; from < out.length; from += 6 * P)
+            for (int i = from; i < from + P; i++) {
+                boolean any = false;
+                for (int f = 0; f < 6; f++) any |= linked[f] && out[f * P + i];
+                for (int f = 0; f < 6; f++) out[f * P + i] |= linked[f] && any;
+            }
     }
 
     private void applyTool(Spot s, boolean start) {
@@ -574,7 +593,7 @@ public class PaintScreen extends Screen {
         refreshButtons();
     }
 
-    /** The face of the small preview under the mouse, or -1. */
+    /** The face of the small preview under the mouse (6 more for the upper half), or -1. */
     private int faceAt(double mx, double my) {
         Spot s = faces > 1 && !in3D() ? small.pick(mx, my) : null;
         return s == null ? -1 : s.side().tile;
@@ -623,7 +642,7 @@ public class PaintScreen extends Screen {
         Spot s = spotAt(mx, my);
         if (in3D() && view.contains(mx, my)) {
             if (s == null || !left) dragging = 6; // turn it (right-click without moving = pick colour)
-            else if (faces > 1 && event.hasShiftDown()) toggleFace(s.side().tile);
+            else if (faces > 1 && event.hasShiftDown()) { half = s.side().tile / 6; toggleFace(s.side().tile % 6); }
             else { dragging = 1; applyTool(s, true); }
             return true;
         }
@@ -697,7 +716,7 @@ public class PaintScreen extends Screen {
         if (dragging == 4 && !moved) {
             int f = faceAt(mx, my);
             if (in3D()) view.turnRound();
-            else if (f >= 0) selectFace(f);
+            else if (f >= 0) { half = f / 6; selectFace(f % 6); }
         }
         dragging = 0;
         return super.mouseReleased(event);
@@ -741,6 +760,7 @@ public class PaintScreen extends Screen {
             case InputConstants.KEY_T -> trace = reference != null && !trace;
             case InputConstants.KEY_A -> { if (faces > 1) setAllFaces(!allFaces()); }
             case InputConstants.KEY_V -> { if (faces > 1) switchView(); }
+            case InputConstants.KEY_H -> { if (faces > 6) switchHalf(); }
             default -> { return super.keyPressed(event); }
         }
         refreshButtons();
@@ -763,7 +783,7 @@ public class PaintScreen extends Screen {
             int[] colors = faceColors(0xFF55FF55, 0);
             for (int i = 0; i < 6; i++) {
                 Button t = tabs[i];
-                int col = colors[TAB_FACES[i]];
+                int col = colors[half * 6 + TAB_FACES[i]];
                 if (col != 0) ctx.outline(t.getX() - 1, t.getY() - 1, t.getWidth() + 2, t.getHeight() + 2, col);
             }
         }
@@ -846,7 +866,8 @@ public class PaintScreen extends Screen {
             small.draw(ctx, pixels, look, lit, faces > 1 ? faceColors(in3D() ? ShapeView.PLAIN_EDGE : 0xFF55FF55, ShapeView.PLAIN_EDGE) : null);
             int ly = prevY + prevSize + 3;
             if (faces > 1) {
-                String editing = allFaces() ? "Editing: all faces" : "Editing: " + linkedNames();
+                String editing = allFaces() ? "all faces" : linkedNames();
+                editing = (faces > 6 ? PaintKeys.halfName(key, half) + ": " : "Editing: ") + editing;
                 for (var line : font.split(Component.literal(editing), Math.max(60, width - prevX - 4))) {
                     ctx.text(font, line, prevX, ly, allFaces() ? 0xFF55FF55 : 0xFFFFFF55, false);
                     ly += 9;
@@ -858,7 +879,7 @@ public class PaintScreen extends Screen {
             for (int i = 0; i < help.length && ly + i * 9 + 9 <= doneBtn.getY(); i++)
                 ctx.text(font, help[i], prevX, ly + i * 9, 0xFF777777, false);
             int hf = dragging == 0 ? faceAt(mouseX, mouseY) : -1;
-            if (hf >= 0) ctx.setTooltipForNextFrame(font, Component.literal(PaintKeys.FACE_NAMES[hf] + " face"), mouseX, mouseY);
+            if (hf >= 0) ctx.setTooltipForNextFrame(font, Component.literal((faces > 6 ? PaintKeys.halfName(key, hf / 6) + " half, " : "") + PaintKeys.FACE_NAMES[hf % 6] + " face"), mouseX, mouseY);
             else if (in3D() && dragging == 0 && small.contains(mouseX, mouseY)) ctx.setTooltipForNextFrame(font, Component.literal("Click to turn it round"), mouseX, mouseY);
         } else {
             // tiled preview (3x3) so you can see how it repeats
@@ -949,8 +970,9 @@ public class PaintScreen extends Screen {
 
     /** Whether pixel i can show on the block, on its own face or one that's painted together with it. */
     private boolean shown(int i) {
-        if (!linked[i / P]) return seen[i];
-        for (int f = 0; f < 6; f++) if (linked[f] && seen[f * P + i % P]) return true;
+        if (!linked[i / P % 6]) return seen[i];
+        int from = i / (6 * P) * 6 * P; // the half it's on
+        for (int f = 0; f < 6; f++) if (linked[f] && seen[from + f * P + i % P]) return true;
         return false;
     }
 

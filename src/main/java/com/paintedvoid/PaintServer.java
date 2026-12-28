@@ -70,6 +70,12 @@ public final class PaintServer {
                     int[] px;
                     if (img.getWidth() == w && img.getHeight() == h) {
                         px = PaintKeys.fromImage(key, img.getRGB(0, 0, w, h, null, 0, w));
+                    } else if (PaintKeys.halves(key) == 2 && img.getWidth() == w && img.getHeight() * 2 == h) {
+                        // a door, bed or tall plant from before 1.6.0, when both halves were the same: use it on both
+                        int[] twice = new int[w * h];
+                        img.getRGB(0, 0, w, h / 2, twice, 0, w);
+                        System.arraycopy(twice, 0, twice, w * h / 2, w * h / 2);
+                        px = PaintKeys.fromImage(key, twice);
                     } else if (!PaintKeys.isShapeKey(key) && img.getWidth() == PaintKeys.SIZE && img.getHeight() == PaintKeys.SIZE) {
                         // older single-texture painting: use it on every face
                         int[] one = img.getRGB(0, 0, PaintKeys.SIZE, PaintKeys.SIZE, null, 0, PaintKeys.SIZE);
@@ -122,8 +128,15 @@ public final class PaintServer {
     }
 
     private boolean isValid(Identifier key) {
-        if (validKeys == null) validKeys = PaintKeys.allKeys();
-        return validKeys.contains(key);
+        return validKeys().contains(key);
+    }
+
+    private Set<Identifier> validKeys() {
+        if (validKeys == null) {
+            validKeys = PaintKeys.allKeys();
+            validKeys.addAll(PaintKeys.armorKeys());
+        }
+        return validKeys;
     }
 
     // ---------------------------------------------------------------- flow
@@ -283,7 +296,6 @@ public final class PaintServer {
     public int count() { return paints.size(); }
 
     public int total() {
-        if (validKeys == null) validKeys = PaintKeys.allKeys();
-        return validKeys.size();
+        return validKeys().size();
     }
 }
