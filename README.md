@@ -2,11 +2,11 @@
 
 A Minecraft mod (Fabric, **Minecraft 26.4**) where the world starts out invisible and you and your friends paint it back in.
 
-![A partly painted world](screenshots/painted-world.png)
+![Painting oak leaves in the 3D editor](screenshots/painting-in-3d.png)
 
 Every block looks like the sky, and every item, liquid and piece of armour starts out invisible. The first time anyone breaks a block, picks up an item, touches a liquid or puts on armour that nobody has painted yet, a paint editor opens. Whatever you paint becomes how **every** one of those looks, for everyone, **forever**.
 
-This is a port of [Void Draw by xuemetic](https://github.com/xuemetic/void-draw) (Minecraft 1.21.5) to Minecraft 26.4, with a new 3D editor.
+> **This is an unofficial, modified version of [Void Draw by xuemetic](https://github.com/xuemetic/void-draw).** The idea and the mod are theirs, and all credit goes to them. I don't take any credit for this mod. The port to Minecraft 26.4 and the changes were made with the help of AI (Claude).
 
 ## How to install
 
@@ -49,19 +49,21 @@ For blocks there's also:
 | Shift-click a face | Link it, so linked faces are painted together |
 | H | Switch halves (doors, beds and tall plants) |
 
-Good to know:
 
-- **Done is permanent**, so it asks twice. **Later** closes the editor, and you can paint that thing another time.
-- Pixels left empty show the sky. On things you can normally see through, like glass and leaves, they stay see-through.
-- Doors, beds and tall plants have a separate painting for each half.
-- Armour has two paintings: its icon, when you pick it up, and how it looks when worn, when you put it on. The worn one covers the whole set, from helmet to boots.
-- Some parts of a block can't be reached in 3D, like the top half of a double slab. If you leave those empty, they're copied from the most similar part.
-- `/paintedvoid` shows how much has been painted so far.
+## What's different from the original
 
-## Building it yourself
+The original is for Minecraft 1.21.5. This version:
 
-You need Java 25. Run `./gradlew build` and the jar ends up in `build/libs`. To try it out, run `./gradlew runClient`.
+- runs on Minecraft 26.4
+- lets you paint every block in 3D on its real shape, not only armour, shields and beds
+- gives doors, beds and tall plants a separate painting for each half
+- fixes some bugs that came up along the way
 
-## License
+If something is broken here, please [report it here](../../issues) and not to the original creator.
 
-[MIT](LICENSE)
+## Credits and license
+
+- **Original mod:** [Void Draw](https://github.com/xuemetic/void-draw) by [xuemetic](https://github.com/xuemetic)
+- **Port and changes:** AI-assisted, written with Claude
+
+[MIT](LICENSE), the same license as the original.
