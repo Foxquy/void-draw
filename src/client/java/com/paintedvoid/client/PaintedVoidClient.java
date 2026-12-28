@@ -7,36 +7,41 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
-import net.minecraft.block.Blocks;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.texture.SpriteAtlasTexture;
-import net.minecraft.client.util.SpriteIdentifier;
-import net.minecraft.fluid.Fluids;
+import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry;
+import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.sprite.Material;
 
 public class PaintedVoidClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        SkyBlocks.init();
-
         ModelLoadingPlugin.register(ctx -> ctx.modifyBlockModelAfterBake().register((model, c) -> {
             var key = PaintKeys.of(c.state().getBlock());
-            Sprite paint = c.baker().getSpriteGetter().get(
-                    new SpriteIdentifier(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE, PaintKeys.spriteId(key)), () -> "paintedvoid");
-            return new PaintedBlockModel(model, c.state().getBlock(), paint);
+            TextureAtlasSprite paint = c.baker().materials()
+                    .get(new Material(PaintKeys.spriteId(key)), () -> "paintedvoid").sprite();
+            return new PaintedBlockModel(model, c.state(), paint);
         }));
 
-        FluidRenderHandlerRegistry.INSTANCE.register(Fluids.WATER, Fluids.FLOWING_WATER,
-                new PaintedFluidHandler(PaintKeys.of(Blocks.WATER)));
-        FluidRenderHandlerRegistry.INSTANCE.register(Fluids.LAVA, Fluids.FLOWING_LAVA,
-                new PaintedFluidHandler(PaintKeys.of(Blocks.LAVA)));
+        paintedFluid(PaintKeys.of(Blocks.WATER), Fluids.WATER);
+        paintedFluid(PaintKeys.of(Blocks.LAVA), Fluids.LAVA);
 
         ClientPlayNetworking.registerGlobalReceiver(Payloads.SyncPaint.ID,
                 (p, ctx) -> ClientPaints.accept(p.key(), p.pixels(), p.painter()));
         ClientPlayNetworking.registerGlobalReceiver(Payloads.OpenPainter.ID,
-                (p, ctx) -> ctx.client().setScreen(new PaintScreen(p.key())));
+                (p, ctx) -> ctx.client().gui.setScreen(new PaintScreen(p.key())));
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(ClientPaints::clear));
         ClientTickEvents.END_CLIENT_TICK.register(ClientPaints::tick);
+    }
+
+    /** Painted water/lava use the painting for the still, flowing and overlay textures. */
+    private static void paintedFluid(Identifier key, Fluid fluid) {
+        Material paint = new Material(PaintKeys.spriteId(key), true);
+        FluidModel.Unbaked model = new FluidModel.Unbaked(paint, paint, paint, null);
+        FluidRenderingRegistry.register(fluid, model);
     }
 }

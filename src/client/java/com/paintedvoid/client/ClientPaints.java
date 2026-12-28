@@ -1,19 +1,23 @@
 package com.paintedvoid.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Transparency;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.paintedvoid.PaintKeys;
 import com.paintedvoid.client.mixin.SpriteContentsAccessor;
-import net.minecraft.block.Block;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.texture.SpriteAtlasTexture;
-import net.minecraft.client.texture.MipmapHelper;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-
+import com.paintedvoid.client.mixin.TextureAtlasSpriteAccessor;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.MipmapGenerator;
+import net.minecraft.client.renderer.texture.MipmapStrategy;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.AtlasIds;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 
 /** Client copy of every painting, plus the bits that push them onto the GPU. */
 public final class ClientPaints {
@@ -28,8 +32,8 @@ public final class ClientPaints {
     private static Map<Identifier, List<Object>> owners() {
         if (owners == null) {
             Map<Identifier, List<Object>> m = new HashMap<>();
-            for (Block b : Registries.BLOCK) m.computeIfAbsent(PaintKeys.of(b), k -> new ArrayList<>()).add(b);
-            for (Item i : Registries.ITEM) {
+            for (Block b : BuiltInRegistries.BLOCK) m.computeIfAbsent(PaintKeys.of(b), k -> new ArrayList<>()).add(b);
+            for (Item i : BuiltInRegistries.ITEM) {
                 Identifier k = PaintKeys.of(i);
                 if (k != null) m.computeIfAbsent(k, x -> new ArrayList<>()).add(i);
             }
@@ -57,19 +61,19 @@ public final class ClientPaints {
         ShapeTextures.clear();
         PAINTS.clear();
         PAINTERS.clear();
-        for (Block b : Registries.BLOCK) ((PaintFlag) b).paintedvoid$setPainted(false);
-        for (Item i : Registries.ITEM) ((PaintFlag) i).paintedvoid$setPainted(false);
+        for (Block b : BuiltInRegistries.BLOCK) ((PaintFlag) b).paintedvoid$setPainted(false);
+        for (Item i : BuiltInRegistries.ITEM) ((PaintFlag) i).paintedvoid$setPainted(false);
         chunksDirty = true;
     }
 
     private static int ticks;
 
-    public static void tick(MinecraftClient client) {
+    public static void tick(Minecraft client) {
         ticks++;
         animateLiquids(client);
-        if (chunksDirty && client.worldRenderer != null) {
+        if (chunksDirty && client.levelExtractor != null) {
             chunksDirty = false;
-            if (client.world != null) client.worldRenderer.reload();
+            if (client.level != null) client.levelExtractor.allChanged();
         }
     }
 
@@ -77,8 +81,8 @@ public final class ClientPaints {
     private static final int WATER_SPEED = 5, LAVA_SPEED = 12;
 
     /** Painted water and lava slowly slide along, a pixel at a time, looping every 16 pixels. */
-    private static void animateLiquids(MinecraftClient client) {
-        if (client.world == null || client.isPaused()) return;
+    private static void animateLiquids(Minecraft client) {
+        if (client.level == null || client.isPaused()) return;
         for (Identifier key : PAINTS.keySet()) {
             if (!PaintKeys.isLiquid(key)) continue;
             int speed = key.getPath().contains("lava") ? LAVA_SPEED : WATER_SPEED;
@@ -101,7 +105,7 @@ public final class ClientPaints {
         for (int y = 0; y < h; y++) {
             int sy = Math.floorMod(y - shift, h);
             for (int x = 0; x < w; x++)
-                img.setColorArgb(x, y, image == null ? 0 : image[sy * w + x]);
+                img.setPixel(x, y, image == null ? 0 : image[sy * w + x]);
         }
     }
 
@@ -111,17 +115,34 @@ public final class ClientPaints {
     }
 
     private static void upload(Identifier key, int shift) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        SpriteAtlasTexture atlas = (SpriteAtlasTexture) mc.getTextureManager().getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
-        Sprite sprite = atlas.getSprite(PaintKeys.spriteId(key));
-        if (sprite == null || !sprite.getContents().getId().equals(PaintKeys.spriteId(key))) return;
-        SpriteContentsAccessor acc = (SpriteContentsAccessor) sprite.getContents();
+        Minecraft mc = Minecraft.getInstance();
+        TextureAtlas atlas = mc.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
+        TextureAtlasSprite sprite = atlas.getSprite(PaintKeys.spriteId(key));
+        if (sprite == null || !sprite.contents().name().equals(PaintKeys.spriteId(key))) return;
+        SpriteContentsAccessor acc = (SpriteContentsAccessor) sprite.contents();
         NativeImage base = acc.paintedvoid$getImage();
         fillImage(key, base, shift);
         NativeImage[] old = acc.paintedvoid$getMipmaps();
-        NativeImage[] levels = MipmapHelper.getMipmapLevelsImages(new NativeImage[]{base}, atlasMipLevel);
+        NativeImage[] levels = MipmapGenerator.generateMipLevels(
+                sprite.contents().name(), new NativeImage[]{base}, atlasMipLevel, MipmapStrategy.MEAN, 0f, Transparency.TRANSPARENT);
         for (int i = 1; i < old.length; i++) if (old[i] != base) old[i].close();
         acc.paintedvoid$setMipmaps(levels);
-        sprite.upload(atlas.getGlTexture());
+        for (int level = 0; level < levels.length; level++) write(atlas, sprite, levels[level], level);
+    }
+
+    /**
+     * Copy one mip level to the sprite's place in the atlas. The atlas leaves a border round every sprite,
+     * filled with the sprite's own edge pixels so neighbours don't bleed in, so that is filled in too.
+     */
+    private static void write(TextureAtlas atlas, TextureAtlasSprite sprite, NativeImage img, int level) {
+        int border = ((TextureAtlasSpriteAccessor) sprite).paintedvoid$getPadding() >> level;
+        int w = img.getWidth(), h = img.getHeight();
+        try (NativeImage out = new NativeImage(w + 2 * border, h + 2 * border, false)) {
+            for (int y = 0; y < out.getHeight(); y++)
+                for (int x = 0; x < out.getWidth(); x++)
+                    out.setPixel(x, y, img.getPixel(Math.clamp(x - border, 0, w - 1), Math.clamp(y - border, 0, h - 1)));
+            out.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), atlas.getTexture().texture(),
+                    level, 0, sprite.getX() >> level, sprite.getY() >> level);
+        }
     }
 }

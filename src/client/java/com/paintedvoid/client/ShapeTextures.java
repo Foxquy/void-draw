@@ -1,13 +1,15 @@
 package com.paintedvoid.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.paintedvoid.PaintKeys;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
-
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.resources.Identifier;
 
 /**
  * Textures for things painted in 3D (worn armour, shields). The painting already is the texture, laid
@@ -18,6 +20,8 @@ public final class ShapeTextures {
     private ShapeTextures() {}
 
     private static final Map<String, Identifier> TEXTURES = new HashMap<>();
+
+    private static final java.util.List<TextureResources> OPEN = new java.util.ArrayList<>();
 
     /** Worn-armour texture for this key, or null if it isn't painted. */
     public static Identifier armor(Identifier key, boolean leggings) {
@@ -35,16 +39,22 @@ public final class ShapeTextures {
         return TEXTURES.computeIfAbsent(key + "#" + v0 + "x" + h, k -> {
             NativeImage img = new NativeImage(64, h, true);
             for (int y = 0; y < h; y++)
-                for (int x = 0; x < 64; x++) img.setColorArgb(x, y, px[(v0 + y) * 64 + x]);
-            Identifier id = Identifier.of("paintedvoid", "shape/" + key.getNamespace() + "/" + key.getPath() + "_" + v0);
-            MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(id::toString, img));
+                for (int x = 0; x < 64; x++) img.setPixel(x, y, px[(v0 + y) * 64 + x]);
+            Identifier id = Identifier.fromNamespaceAndPath("paintedvoid", "shape/" + key.getNamespace() + "/" + key.getPath() + "_" + v0);
+            TextureResources texture = TextureResources.from2dImage(id::toString, img,
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            img.close();
+            Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+            OPEN.add(texture);
             return id;
         });
     }
 
     public static synchronized void clear() {
-        var tm = MinecraftClient.getInstance().getTextureManager();
-        for (Identifier id : TEXTURES.values()) tm.destroyTexture(id);
+        var tm = Minecraft.getInstance().getTextureManager();
+        for (Identifier id : TEXTURES.values()) tm.release(id);
         TEXTURES.clear();
+        OPEN.forEach(TextureResources::close);
+        OPEN.clear();
     }
 }

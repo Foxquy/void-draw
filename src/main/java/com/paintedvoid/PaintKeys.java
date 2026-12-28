@@ -1,13 +1,16 @@
 package com.paintedvoid;
 
-import net.minecraft.block.Block;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-
 import java.util.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * Every paintable "thing" has a key. Blocks use their own id (wall variants share the id of
@@ -25,21 +28,21 @@ public final class PaintKeys {
         if (item instanceof BlockItem bi && bi.getBlock() != block && item != Items.AIR) {
             block = bi.getBlock();
         }
-        return Registries.BLOCK.getId(block);
+        return BuiltInRegistries.BLOCK.getKey(block);
     }
 
     /** @return the key, or null for air */
     public static Identifier of(Item item) {
         if (item == Items.AIR) return null;
         if (item instanceof BlockItem bi) return of(bi.getBlock());
-        Identifier id = Registries.ITEM.getId(item);
-        return Identifier.of(id.getNamespace(), "item/" + id.getPath());
+        Identifier id = BuiltInRegistries.ITEM.getKey(item);
+        return Identifier.fromNamespaceAndPath(id.getNamespace(), "item/" + id.getPath());
     }
 
     /** Face order matches Direction: down, up, north, south, west, east. */
     public static final String[] FACE_NAMES = {"Bottom", "Top", "North", "South", "West", "East"};
 
-    public static final Identifier SHIELD = Identifier.of("minecraft", "item/shield");
+    public static final Identifier SHIELD = Identifier.fromNamespaceAndPath("minecraft", "item/shield");
 
     /** Biggest painting there is (a 64x64 shape texture); used to cap network messages. */
     public static final int MAX_PIXELS = 64 * 64;
@@ -49,17 +52,12 @@ public final class PaintKeys {
      * onto their real shape. Their painting is a whole 64x64 texture laid out the way the game's model uses it.
      */
     public static boolean isShapeKey(Identifier key) {
-        return isArmorKey(key) || SHIELD.equals(key) || isBedKey(key);
-    }
-
-    /** Beds are painted on their real shape (mattress, pillow end and legs), not as a cube. */
-    public static boolean isBedKey(Identifier key) {
-        return !isItemKey(key) && !isArmorKey(key) && Registries.BLOCK.get(key) instanceof net.minecraft.block.BedBlock;
+        return isArmorKey(key) || SHIELD.equals(key);
     }
 
     /** How a kind of armour looks when worn, e.g. "minecraft:armor/iron" for all iron armour pieces. */
-    public static Identifier armor(net.minecraft.registry.RegistryKey<net.minecraft.item.equipment.EquipmentAsset> asset) {
-        return Identifier.of(asset.getValue().getNamespace(), "armor/" + asset.getValue().getPath());
+    public static Identifier armor(net.minecraft.resources.ResourceKey<net.minecraft.world.item.equipment.EquipmentAsset> asset) {
+        return Identifier.fromNamespaceAndPath(asset.identifier().getNamespace(), "armor/" + asset.identifier().getPath());
     }
 
     public static boolean isArmorKey(Identifier key) {
@@ -67,25 +65,54 @@ public final class PaintKeys {
     }
 
     /** The worn-armour key for an item, if it's a helmet, chestplate, leggings or boots. */
-    public static Identifier armorOf(net.minecraft.item.ItemStack stack) {
-        var eq = stack.get(net.minecraft.component.DataComponentTypes.EQUIPPABLE);
-        if (eq == null || eq.assetId().isEmpty() || !eq.slot().isArmorSlot()) return null;
-        if (eq.slot().getType() != net.minecraft.entity.EquipmentSlot.Type.HUMANOID_ARMOR) return null;
-        if (stack.contains(net.minecraft.component.DataComponentTypes.GLIDER)) return null; // elytra aren't body armour
+    public static Identifier armorOf(net.minecraft.world.item.ItemStack stack) {
+        var eq = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        if (eq == null || eq.assetId().isEmpty() || !eq.slot().isArmor()) return null;
+        if (eq.slot().getType() != net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR) return null;
+        if (stack.has(net.minecraft.core.component.DataComponents.GLIDER)) return null; // elytra aren't body armour
         return armor(eq.assetId().get());
     }
 
-    /** Blocks get one painting per face; items and fluids get a single painting. */
+    /**
+     * Blocks get one painting per face; items and fluids get a single painting. Doors, beds and tall plants are
+     * two blocks, so they get twelve: 0 to 5 are the lower half (or the foot), 6 to 11 the upper half (or the head).
+     */
     public static int faces(Identifier key) {
         if (isShapeKey(key)) return 1;
         if (isItemKey(key)) return 1;
         if (isLiquid(key)) return 1;
-        return 6;
+        return 6 * halves(key);
+    }
+
+    /** How many blocks this is made of: 2 for doors, beds and tall plants, otherwise 1. */
+    public static int halves(Identifier key) {
+        if (isShapeKey(key) || isItemKey(key)) return 1;
+        BlockState s = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState();
+        return s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) || s.hasProperty(BlockStateProperties.BED_PART) ? 2 : 1;
+    }
+
+    /** Which half a block in the world is: 1 for the top of a door or plant and the head of a bed, otherwise 0. */
+    public static int half(BlockState s) {
+        if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return s.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER ? 1 : 0;
+        if (s.hasProperty(BlockStateProperties.BED_PART)) return s.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD ? 1 : 0;
+        return 0;
+    }
+
+    /** The same block, but the given half of it. */
+    public static BlockState withHalf(BlockState s, int half) {
+        if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return s.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, half == 1 ? DoubleBlockHalf.UPPER : DoubleBlockHalf.LOWER);
+        if (s.hasProperty(BlockStateProperties.BED_PART)) return s.setValue(BlockStateProperties.BED_PART, half == 1 ? BedPart.HEAD : BedPart.FOOT);
+        return s;
+    }
+
+    public static String halfName(Identifier key, int half) {
+        boolean bed = BuiltInRegistries.BLOCK.getValue(key).defaultBlockState().hasProperty(BlockStateProperties.BED_PART);
+        return half == 1 ? bed ? "Head" : "Upper" : bed ? "Foot" : "Lower";
     }
 
     /** Water, lava and any modded liquid block. */
     public static boolean isLiquid(Identifier key) {
-        return !isItemKey(key) && Registries.BLOCK.get(key) instanceof net.minecraft.block.FluidBlock;
+        return !isItemKey(key) && BuiltInRegistries.BLOCK.getValue(key) instanceof net.minecraft.world.level.block.LiquidBlock;
     }
 
     public static int pixels(Identifier key) {
@@ -93,9 +120,9 @@ public final class PaintKeys {
         return faces(key) * PIXELS;
     }
 
-    /** Six faces are stored as a 3x2 grid of 16x16 tiles (in the atlas and in saved PNGs). */
+    /** Six faces are stored as a 3x2 grid of 16x16 tiles (in the atlas and in saved PNGs), with an upper half in two more rows under it. */
     public static int imageWidth(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 3; }
-    public static int imageHeight(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * 2; }
+    public static int imageHeight(Identifier key) { return isShapeKey(key) ? 64 : faces(key) == 1 ? SIZE : SIZE * faces(key) / 3; }
 
     public static int tileX(int face) { return (face % 3) * SIZE; }
     public static int tileY(int face) { return (face / 3) * SIZE; }
@@ -129,38 +156,56 @@ public final class PaintKeys {
 
     /** Sprite id inside the block atlas that holds the painting for this key. */
     public static Identifier spriteId(Identifier key) {
-        return Identifier.of(PaintedVoid.MOD_ID, "paint/" + key.getNamespace() + "/" + key.getPath());
+        return Identifier.fromNamespaceAndPath(PaintedVoid.MOD_ID, "paint/" + key.getNamespace() + "/" + key.getPath());
     }
 
-    /** All keys that can ever be painted, in a stable order. */
-    public static Set<Identifier> allKeys() {
+
+    /** Every kind of armour that can be worn. Only works once a world is loaded: items don't know this before that. */
+    public static Set<Identifier> armorKeys() {
         Set<Identifier> keys = new LinkedHashSet<>();
-        for (Block b : Registries.BLOCK) {
-            if (!b.getDefaultState().isAir()) keys.add(of(b));
-        }
-        for (Item i : Registries.ITEM) {
-            Identifier k = of(i);
-            if (k != null) keys.add(k);
-        }
-        for (Item i : Registries.ITEM) {
-            Identifier k = armorOf(i.getDefaultStack());
+        for (Item i : BuiltInRegistries.ITEM) {
+            Identifier k = i == Items.AIR ? null : armorOf(i.getDefaultInstance());
             if (k != null) keys.add(k);
         }
         return keys;
     }
 
+    /** All blocks and items that can ever be painted, in a stable order. Worn armour is separate, see armorKeys. */
+    public static Set<Identifier> allKeys() {
+        Set<Identifier> keys = new LinkedHashSet<>();
+
+        for (Block b : BuiltInRegistries.BLOCK) {
+            if (!b.defaultBlockState().isAir()) {
+                keys.add(of(b));
+            }
+        }
+
+        for (Item i : BuiltInRegistries.ITEM) {
+            Identifier k = of(i);
+            if (k != null) {
+                keys.add(k);
+            }
+        }
+
+        // Do not call i.getDefaultInstance() here.
+        // ItemStack components may not be bound during resource loading.
+
+        return keys;
+    }
+
+
     /** Human readable name for the paint screen. */
-    public static net.minecraft.text.Text displayName(Identifier key) {
+    public static net.minecraft.network.chat.Component displayName(Identifier key) {
         if (isArmorKey(key)) {
             StringBuilder b = new StringBuilder();
             for (String w : key.getPath().substring(6).split("_"))
                 if (!w.isEmpty()) b.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1)).append(' ');
-            return net.minecraft.text.Text.literal(b + "Armour (worn)");
+            return net.minecraft.network.chat.Component.literal(b + "Armour (worn)");
         }
         if (isItemKey(key)) {
-            Identifier itemId = Identifier.of(key.getNamespace(), key.getPath().substring(5));
-            return Registries.ITEM.get(itemId).getName();
+            Identifier itemId = Identifier.fromNamespaceAndPath(key.getNamespace(), key.getPath().substring(5));
+            return net.minecraft.network.chat.Component.translatable(BuiltInRegistries.ITEM.getValue(itemId).getDescriptionId());
         }
-        return Registries.BLOCK.get(key).getName();
+        return BuiltInRegistries.BLOCK.getValue(key).getName();
     }
 }
