@@ -6,7 +6,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,16 +24,19 @@ public final class SeeThrough {
     public static boolean is(BlockState state, List<BlockStateModelPart> parts) {
         return CACHE.computeIfAbsent(state.getBlock(), b -> {
             if (b instanceof LeavesBlock) return true; // solid with "fast" graphics, but still leaves
-            for (BlockStateModelPart part : parts) {
-                if (hasHoles(part.getQuads(null))) return true;
-                for (Direction d : Direction.values()) if (hasHoles(part.getQuads(d))) return true;
+            if (hasHoles(parts)) return true;
+            // its other states count too: the bottom half of a door is solid, but the top half can have a window
+            for (BlockState s : b.getStateDefinition().getPossibleStates()) {
+                PaintedBlockModel m = PaintedBlockModel.of(s);
+                if (m != null && hasHoles(m.normalParts(42L))) return true;
             }
             return false;
         });
     }
 
-    private static boolean hasHoles(List<BakedQuad> quads) {
-        for (BakedQuad q : quads) if (q.materialInfo().layer() != ChunkSectionLayer.SOLID) return true;
+    private static boolean hasHoles(List<BlockStateModelPart> parts) {
+        for (BlockStateModelPart part : parts)
+            for (BakedQuad q : PaintedBlockModel.allQuads(part)) if (q.materialInfo().layer() != ChunkSectionLayer.SOLID) return true;
         return false;
     }
 }

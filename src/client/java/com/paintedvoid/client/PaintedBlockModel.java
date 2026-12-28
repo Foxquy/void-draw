@@ -57,7 +57,19 @@ public final class PaintedBlockModel implements BlockStateModel {
         return out;
     }
 
-    private static List<BakedQuad> allQuads(BlockStateModelPart p) {
+    /** The model of one block state, or null if another mod swapped it for something else. */
+    static @Nullable PaintedBlockModel of(BlockState state) {
+        return Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state) instanceof PaintedBlockModel m ? m : null;
+    }
+
+    /** The unpainted model. Some blocks have a few versions that are picked at random; the seed picks one. */
+    List<BlockStateModelPart> normalParts(long seed) {
+        List<BlockStateModelPart> out = new ArrayList<>();
+        wrapped.collectParts(RandomSource.create(seed), out);
+        return out;
+    }
+
+    static List<BakedQuad> allQuads(BlockStateModelPart p) {
         List<BakedQuad> out = new ArrayList<>(p.getQuads(null));
         for (Direction d : Direction.values()) out.addAll(p.getQuads(d));
         return out;
@@ -82,7 +94,7 @@ public final class PaintedBlockModel implements BlockStateModel {
      * Picks the painted face for a quad. Faces follow the block: a log lying on its side shows
      * its painted top on the end, and a furnace's painted front turns with the furnace.
      */
-    private int faceOf(BakedQuad q) {
+    int faceOf(BakedQuad q) {
         Direction d = q.direction();
         EnumSet<Direction> set = defaultFaces().get(q.materialInfo().sprite());
         if (set == null || set.isEmpty() || set.contains(d)) return d.ordinal();
